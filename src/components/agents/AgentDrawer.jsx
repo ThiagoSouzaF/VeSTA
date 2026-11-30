@@ -12,6 +12,7 @@ import { AgentLearning } from './AgentLearning';
 import { RefinePanel } from '../refine/RefinePanel';
 import {
   STATUS,
+  VERDICT_LABEL,
   TRIGGER,
   agoLabel,
   describeSchedule,
@@ -225,7 +226,9 @@ export function AgentDrawer({
                         {duration(r) && <span>{duration(r)}</span>}
                         <span className={'agent-status ' + (r.status === 'running' ? 'running' : r.status)}>
                           <i />
-                          {r.status === 'running' ? 'rodando · ' + agoLabel(r.at, now) : STATUS[r.status]}
+                          {r.status === 'running'
+                            ? 'rodando · ' + agoLabel(r.at, now)
+                            : VERDICT_LABEL[r.verdict]?.toLowerCase() || STATUS[r.status]}
                         </span>
                       </div>
                       <p>

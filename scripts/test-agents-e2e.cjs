@@ -314,7 +314,7 @@ const step = async (name, fn) => {
       await card('Testes de toda noite').getByRole('button', { name: 'Rodar Testes de toda noite agora' }).click();
       await agentUntil('a-testes', (a) => a.runs[0].status === 'ok');
       const first = (await turns())[before];
-      assert.match(first.prompt, /falharam desde a última que deu certo\n- .+: test-remote-e2e: 2 falhas/);
+      assert.match(first.prompt, /com problema desde a última que deu certo\n- .+: test-remote-e2e: 2 falhas/);
       assert.doesNotMatch(first.prompt, /aprovado pela pessoa/);
       await card('Testes de toda noite').locator('.agent-review').waitFor();
       assert.equal(await card('Testes de toda noite').locator('.agent-review').innerText(), '3 para revisar');
@@ -355,7 +355,7 @@ const step = async (name, fn) => {
         /aprovado pela pessoa\)\n- Nunca rode o deploy\n- o test-remote-e2e falha quando a porta 4319/
       );
       assert.doesNotMatch(next, /rode npm run build antes dos E2E/, 'the dropped lesson is gone');
-      assert.doesNotMatch(next, /falharam desde/);
+      assert.doesNotMatch(next, /com problema desde/);
       assert.match(next, /## Tarefa\nRode npm run build e depois npm test\./);
       // The same answer again: lessons it has, or that were dropped, are not proposed again; the suggestion is the
       // task itself.

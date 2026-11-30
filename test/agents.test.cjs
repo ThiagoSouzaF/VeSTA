@@ -86,7 +86,7 @@ test('the prompt carries the rules of working alone, the last result and the tas
   assert.match(p, /Não publique nada fora deste computador/);
   assert.match(p, /## Última execução que deu certo\nOntem: nada\./);
   assert.match(p, /linha "Lição: …"/);
-  assert.doesNotMatch(p, /## O que você já aprendeu|## Execuções que falharam|## Skills deste agent/);
+  assert.doesNotMatch(p, /## O que você já aprendeu|## Execuções com problema|## Skills deste agent/);
   assert.match(p, /## Tarefa\nResuma o dia\.$/);
 });
 
@@ -124,7 +124,7 @@ test('what the agent learned: its "Lição:" lines, a suggested task, the failur
   const p = A.buildPrompt(agent, { now: WED_10, skills: [{ name: 'depurar-testes', body: 'Isole o teste.' }] });
   assert.match(p, /## O que você já aprendeu \(aprovado pela pessoa\)\n- Use npm test, não npx\n\n/);
   assert.doesNotMatch(p, /Ainda não aprovada/, 'pending lessons wait for the yes');
-  assert.match(p, /falharam desde a última que deu certo\n- .+: Electron não abriu\n- .+: travou no build\n/);
+  assert.match(p, /com problema desde a última que deu certo\n- .+: Electron não abriu\n- .+: travou no build\n/);
   assert.doesNotMatch(p, /antiga/);
   assert.match(p, /## Última execução que deu certo\nTudo verde\./);
   assert.match(p, /<skill nome="depurar-testes">\nIsole o teste\.\n<\/skill>\n\n## Tarefa/);
@@ -342,9 +342,52 @@ test('a failure reaches the next run, until one works', async () => {
   engine.onChatDone({ chatId, status: 'error' });
   ({ chatId } = engine.runNow({ id }));
   await new Promise((r) => setImmediate(r));
-  assert.match(sent.at(-1).text, /falharam desde a última que deu certo\n- .+: Limite do plano atingido/);
+  assert.match(sent.at(-1).text, /com problema desde a última que deu certo\n- .+: Limite do plano atingido/);
   answer(chatId, 'Resumo: voltou');
   engine.runNow({ id });
   await new Promise((r) => setImmediate(r));
-  assert.doesNotMatch(sent.at(-1).text, /falharam/);
+  assert.doesNotMatch(sent.at(-1).text, /com problema desde/);
+});
+
+test('the verdict: only ok is a success; partial, failed and needs-you are runs with a problem', () => {
+  assert.equal(A.verdictOf('Resumo: tudo certo.\nVeredito: ok'), 'ok');
+  assert.equal(A.verdictOf('**Veredito:** parcial (Opera não abriu)'), 'partial');
+  assert.equal(A.verdictOf('- Veredito: falhou'), 'failed');
+  assert.equal(A.verdictOf('Veredito: precisa de você'), 'needs-you');
+  assert.equal(A.verdictOf('```\nVeredito: ok\n```\nResumo: x'), null, 'not inside code');
+  assert.deepEqual(A.outcomeOf('Resumo: sem veredito'), { status: 'ok', verdict: null, error: '' }, 'old answers');
+  assert.deepEqual(A.outcomeOf('Resumo: Gmail sem token.\nVeredito: parcial'), {
+    status: 'error',
+    verdict: 'partial',
+    error: 'Parcial: Gmail sem token.',
+  });
+  assert.match(A.buildPrompt(A.normalizeAgent(FORM)), /"Veredito: ok", "Veredito: parcial"/);
+});
+
+test('a partial run is not ok: it shows its verdict and reaches the next run; a place run of an older runner too', async () => {
+  const { store, engine, sent, answer } = setup();
+  const id = engine.create(FORM);
+  let { chatId } = engine.runNow({ id });
+  answer(chatId, 'Testes passaram.\nResumo: a obra do dia não mudou.\nVeredito: parcial\nLição: confira a obra.');
+  const a = store.state.agents[0];
+  assert.deepEqual(
+    [a.runs[0].status, a.runs[0].verdict, a.runs[0].error],
+    ['error', 'partial', 'Parcial: a obra do dia não mudou.']
+  );
+  assert.equal(a.lessons[0].text, 'confira a obra.', 'a run with a problem still teaches');
+  ({ chatId } = engine.runNow({ id }));
+  await new Promise((r) => setImmediate(r));
+  assert.match(sent.at(-1).text, /com problema desde a última que deu certo\n- .+: Parcial: a obra do dia não mudou\./);
+  answer(chatId, 'Resumo: corrigi a obra.\nVeredito: ok');
+  assert.deepEqual([a.runs[0].status, a.runs[0].verdict], ['ok', 'ok']);
+  const rec = {
+    id: 'r-place',
+    at: WED_10 + 1,
+    endedAt: WED_10 + 2,
+    status: 'ok',
+    text: 'Resumo: sem rede.\nVeredito: falhou',
+  };
+  assert.equal(engine.importRun(id, { ...rec, summary: 'sem rede.' }, 'pc'), true);
+  const placed = a.runs.find((r) => r.id === 'r-place');
+  assert.deepEqual([placed.status, placed.verdict, placed.error], ['error', 'failed', 'Falhou: sem rede.']);
 });

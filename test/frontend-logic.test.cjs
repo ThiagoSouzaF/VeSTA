@@ -586,3 +586,12 @@ test('Equipes: what waits for you across teams, yes/no answers and the conversat
     ]
   );
 });
+
+test('Agents: a run that needs the person shows as waiting; partial and failed as a problem', async () => {
+  const { statusOf, VERDICT_LABEL } = await lib('agents');
+  const agent = (run) => ({ enabled: true, runs: [{ id: 'r', at: 1, ...run }] });
+  assert.equal(statusOf(agent({ status: 'error', verdict: 'needs-you' })), 'waiting');
+  assert.equal(statusOf(agent({ status: 'error', verdict: 'partial' })), 'error');
+  assert.equal(statusOf(agent({ status: 'ok', verdict: 'ok' })), 'ok');
+  assert.equal(VERDICT_LABEL.partial, 'Parcial');
+});

@@ -456,14 +456,16 @@ function createRunner({ home = defaultHome(), scheduler = null, now = Date.now }
       fs.rmSync(scratch, { recursive: true, force: true });
     }
     const text = String(r.text || '');
+    const o = r.error ? { status: 'error', error: r.error } : A.outcomeOf(text);
     const record = {
       id,
       at,
       endedAt: now(),
       trigger,
-      status: r.error ? 'error' : 'ok',
+      status: o.status,
+      verdict: o.verdict || null,
       summary: A.summaryOf(text),
-      error: String(r.error || '').slice(0, 400),
+      error: String(o.error || '').slice(0, 400),
       text: text.slice(0, MAX_TEXT),
       lessons: A.lessonsOf(text),
       suggestion: A.suggestionOf(text),

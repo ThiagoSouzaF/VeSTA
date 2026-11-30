@@ -10,6 +10,7 @@ export const {
   lastRun,
   keptLessons,
   pendingLessons,
+  VERDICT_LABEL,
   DAY,
   INTERVALS,
 } = shared;
@@ -32,6 +33,7 @@ export function statusOf(agent, chats = []) {
   }
   if (!agent.enabled) return 'off';
   if (!last) return 'new';
+  if (last.verdict === 'needs-you') return 'waiting';
   return last.status === 'ok' ? 'ok' : 'error';
 }
 export const STATUS = {

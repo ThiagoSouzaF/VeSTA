@@ -168,20 +168,23 @@ function createAgentEngine(ctx, deps = {}) {
   function importRun(agentId, rec, place) {
     const a = agents().find((x) => x.id === agentId);
     if (!a || (a.runs || []).some((r) => r.id === rec.id)) return false;
+    // The verdict is read again here, so runs of an older runner (that did not know it) count the same way.
+    const o = rec.status === 'ok' ? A.outcomeOf(rec.text || '') : { status: 'error', error: rec.error };
     const run = {
       id: rec.id,
       at: rec.at,
       endedAt: rec.endedAt,
       trigger: rec.trigger === 'manual' ? 'manual' : 'schedule',
-      status: rec.status === 'ok' ? 'ok' : 'error',
+      status: o.status,
+      ...(o.verdict && { verdict: o.verdict }),
       chatId: null,
       summary: A.summaryOf(rec.summary || ''),
-      error: rec.error ? redact(String(rec.error)).slice(0, 400) : '',
+      error: o.error ? redact(String(o.error)).slice(0, 400) : '',
       place,
       usage: rec.usage || null,
     };
     a.runs = [...(a.runs || []), run].sort((x, y) => y.at - x.at).slice(0, A.MAX_RUNS);
-    if (run.status === 'ok' && rec.text) learn(a, String(rec.text), run.id, 'place');
+    if (rec.status === 'ok' && rec.text) learn(a, String(rec.text), run.id, 'place');
     a.lastRunAt = Math.max(a.lastRunAt || 0, run.at);
     a.unseen = (a.unseen || 0) + 1;
     return true;
@@ -203,7 +206,7 @@ function createAgentEngine(ctx, deps = {}) {
     const suggested = A.suggestionOf(text);
     if (suggested && suggested !== a.prompt) a.suggestion = { text: redact(suggested), at: now(), runId };
   }
-  function finish(agentId, runId, status, summary, error = '') {
+  function finish(agentId, runId, status, summary, error = '', verdict = null) {
     const a = agents().find((x) => x.id === agentId);
     const run = a?.runs?.find((r) => r.id === runId);
     if (!run || run.status !== 'running') return;
@@ -213,6 +216,7 @@ function createAgentEngine(ctx, deps = {}) {
       endedAt: now(),
       summary: A.summaryOf(summary),
       error: error ? redact(String(error)).slice(0, 400) : '',
+      ...(verdict && { verdict }),
     });
     a.unseen = (a.unseen || 0) + 1;
     commit();
@@ -233,8 +237,10 @@ function createAgentEngine(ctx, deps = {}) {
       if (a && ((a.lessons || []).length !== before || a.suggestion !== had)) commit();
       return;
     }
-    if (status === 'done' && reply?.text) finish(a.id, run.id, 'ok', reply.text);
-    else finish(a.id, run.id, 'error', reply?.text || '', reply?.error || 'A execução foi interrompida.');
+    if (status === 'done' && reply?.text) {
+      const o = A.outcomeOf(reply.text);
+      finish(a.id, run.id, o.status, reply.text, o.error, o.verdict);
+    } else finish(a.id, run.id, 'error', reply?.text || '', reply?.error || 'A execução foi interrompida.');
   }
 
   // ---- Clock -----------------------------------------------------------------------------------------------------

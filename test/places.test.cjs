@@ -182,7 +182,7 @@ test('runner: a failing AI, a missing AI and a run already going', async () => {
   // The next run is told about the failure.
   runner.setConfig({ ais: { claude: fakeClaude(home) } });
   await runner.run(slug);
-  assert.match(seen(home).input, /Execuções que falharam/);
+  assert.match(seen(home).input, /Execuções com problema/);
 
   runner.setConfig({ ais: {} });
   assert.match((await runner.run(slug)).run.error, /Claude não está instalado neste lugar/);

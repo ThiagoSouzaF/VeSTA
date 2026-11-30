@@ -142,6 +142,25 @@ const plainLine = (t, max) => {
   const v = String(t).replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
   return v.length > max ? v.slice(0, max - 1).trimEnd() + '…' : v;
 };
+// "Veredito: ok | parcial | falhou | precisa de você". Only ok is a success; an answer without a verdict (older runs)
+// keeps the old rule: the answer came, so ok.
+const VERDICT = /^\s*(?:[-*]\s*)?(?:\*\*)?Veredito:?(?:\*\*)?:?\s*(.+)$/im;
+const VERDICT_LABEL = { partial: 'Parcial', failed: 'Falhou', 'needs-you': 'Precisa de você' };
+function verdictOf(text) {
+  const m = VERDICT.exec(noCode(text));
+  const w = m ? m[1].replace(/[*_`]/g, '').trim().toLowerCase() : '';
+  if (/^(ok|aprovad|tudo certo)/.test(w)) return 'ok';
+  if (/^parcial/.test(w)) return 'partial';
+  if (/^(falh|erro)/.test(w)) return 'failed';
+  if (/^precisa/.test(w)) return 'needs-you';
+  return null;
+}
+// How a finished answer counts: { status: 'ok' | 'error', verdict, error }.
+function outcomeOf(text) {
+  const verdict = verdictOf(text);
+  if (!verdict || verdict === 'ok') return { status: 'ok', verdict, error: '' };
+  return { status: 'error', verdict, error: VERDICT_LABEL[verdict] + ': ' + summaryOf(text) };
+}
 function lessonsOf(text) {
   return [...noCode(text).matchAll(LESSON)]
     .map((m) => plainLine(m[1], MAX_LESSON))
@@ -189,13 +208,14 @@ function buildPrompt(agent, { now = Date.now(), projectName = '', skills = [], s
       '- Não publique nada fora deste computador (push, PR, comentários, mensagens, e-mails): prepare e descreva para a pessoa aprovar.\n' +
       '- Se travar ou precisar de uma decisão, pare e diga exatamente o que precisa.\n' +
       '- Termine com uma linha "Resumo: …" de uma frase: o que fez, o que achou ou o que precisa da pessoa.\n' +
+      '- Depois, uma linha "Veredito: ok", "Veredito: parcial", "Veredito: falhou" ou "Veredito: precisa de você". ok só quando tudo o que a tarefa pede funciona de fato e você conferiu o resultado como a pessoa vai vê-lo; o que você não conseguiu conferir torna o veredito parcial. Testes passando não bastam se o resultado em si tem problema.\n' +
       '- Se aprendeu algo que deve valer nas próximas vezes (um atalho, uma armadilha, uma preferência da pessoa), escreva também uma linha "Lição: …" por aprendizado, no máximo duas. Se a pessoa corrigir você nesta conversa, faça o mesmo. Ela aprova antes de valer.\n' +
       '- Se a tarefa abaixo estiver ambígua ou desatualizada, proponha uma versão melhor numa linha "Pedido sugerido: …". Ela só vale com o sim da pessoa.',
     kept.length ? '## O que você já aprendeu (aprovado pela pessoa)\n' + kept.map((l) => '- ' + l.text).join('\n') : '',
     errors.length
-      ? '## Execuções que falharam desde a última que deu certo\n' +
+      ? '## Execuções com problema desde a última que deu certo\n' +
         errors.map((r) => '- ' + day(r.at) + ': ' + (r.error || r.summary || 'sem detalhe')).join('\n') +
-        '\nNão repita o mesmo caminho. Se o erro não depende de você, diga exatamente o que a pessoa precisa fazer.'
+        '\nResolva o que ficou pendente antes de dar ok e não repita o mesmo caminho. Se o problema não depende de você, diga exatamente o que a pessoa precisa fazer.'
       : '',
     last ? '## Última execução que deu certo\n' + last.summary : '',
     skills.length
@@ -225,6 +245,9 @@ module.exports = {
   dueAgents,
   summaryOf,
   lessonsOf,
+  verdictOf,
+  outcomeOf,
+  VERDICT_LABEL,
   suggestionOf,
   sameLesson,
   keptLessons,
