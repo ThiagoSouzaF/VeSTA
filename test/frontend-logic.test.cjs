@@ -595,3 +595,12 @@ test('Agents: a run that needs the person shows as waiting; partial and failed a
   assert.equal(statusOf(agent({ status: 'ok', verdict: 'ok' })), 'ok');
   assert.equal(VERDICT_LABEL.partial, 'Parcial');
 });
+
+test('Agents: the diary tells the turns of the correction loop and the check; proposed criteria wait for a yes', async () => {
+  const { runNotes, toReview } = await lib('agents');
+  assert.deepEqual(runNotes({ status: 'running', attempts: 2, phase: 'check' }), ['2 tentativas', 'conferindo']);
+  assert.deepEqual(runNotes({ status: 'ok', check: 'ok' }), ['conferido']);
+  assert.deepEqual(runNotes({ status: 'ok', check: 'unsure' }), ['sem conferência']);
+  assert.deepEqual(runNotes({ status: 'ok' }), []);
+  assert.equal(toReview({ lessons: [], criteriaSuggestion: { items: ['x'] } }), 1);
+});

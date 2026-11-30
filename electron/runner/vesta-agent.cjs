@@ -86,6 +86,9 @@ function checkPackage(pkg) {
 // 'read' never edits (Claude plan, Codex read-only sandbox, OpenCode plan agent, Drael plan); 'edit' does without asking:
 // nobody is there to approve.
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+// The tokens of every call of a run, together.
+const plus = (x, y) =>
+  x && y ? { input: x.input + y.input, cached: x.cached + y.cached, output: x.output + y.output } : x || y || null;
 const lines = (out) =>
   String(out)
     .split(/\r?\n/)
@@ -424,7 +427,11 @@ function createRunner({ home = defaultHome(), scheduler = null, now = Date.now }
     writeJson(lockFile(slug), { pid: process.pid, at, runId: id });
     if (config().path) process.env.PATH = config().path;
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'vesta-agent-'));
-    let r;
+    let r,
+      attempts = 1,
+      check = null,
+      checkError = '';
+    const learned = []; // the lessons of every turn, not only the last
     try {
       const ai = config().ais?.[a.provider];
       if (!ai?.exe || !fs.existsSync(ai.exe)) throw new Error(AI_NAME[a.provider] + ' não está instalado neste lugar');
@@ -445,18 +452,50 @@ function createRunner({ home = defaultHome(), scheduler = null, now = Date.now }
           skills: false,
           lessons: (a.lessons || []).map((text) => ({ text, status: 'kept' })),
           runs: history,
+          criteria: a.criteria || [],
+          check: a.check,
         },
         { now: at, projectName: a.projectName || '', skills, standalone: true }
       );
       const cwd = a.cwd && fs.existsSync(a.cwd) ? a.cwd : path.join(dir, 'work');
-      r = await ask(a, ai, prompt, { cwd, scratch, timeoutMs: (Number(config().timeoutMin) || 60) * 60000 });
+      const opts = { cwd, scratch, timeoutMs: (Number(config().timeoutMin) || 60) * 60000 };
+      r = await ask(a, ai, prompt, opts);
+      // The correction loop and the independent check, as in VeSTA (agents/engine.cjs).
+      while (!r.error) {
+        learned.push(...A.lessonsOf(String(r.text || '')));
+        const o = A.outcomeOf(String(r.text || ''));
+        const more = attempts < A.MAX_ATTEMPTS;
+        if (o.status === 'error' && o.verdict !== 'needs-you' && more) {
+          attempts++;
+          const next = A.retryPrompt({ reason: o.error, attempt: attempts });
+          const n = await ask(a, ai, A.followUpPrompt(prompt, r.text, next), opts);
+          r = { ...n, usage: plus(r.usage, n.usage) };
+          continue;
+        }
+        if (o.status !== 'ok' || !a.criteria?.length || a.check === false) break;
+        const reader = { ...a, mode: 'read', model: A.checkModel(a) };
+        const k = await ask(reader, ai, A.checkPrompt(a, r.text, a), opts);
+        r.usage = plus(r.usage, k.usage);
+        const c = A.checkOf(String(k.text || ''));
+        check = c.result;
+        if (c.result !== 'failed') break;
+        if (!more) {
+          checkError = 'Conferência: ' + c.note;
+          break;
+        }
+        attempts++;
+        const next = A.retryPrompt({ reason: c.note, attempt: attempts, check: true });
+        const n = await ask(a, ai, A.followUpPrompt(prompt, r.text, next), opts);
+        r = { ...n, usage: plus(r.usage, n.usage) };
+      }
     } catch (e) {
       r = { text: '', error: e.message };
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
     const text = String(r.text || '');
-    const o = r.error ? { status: 'error', error: r.error } : A.outcomeOf(text);
+    let o = r.error ? { status: 'error', error: r.error } : A.outcomeOf(text);
+    if (checkError) o = { status: 'error', verdict: 'partial', error: checkError };
     const record = {
       id,
       at,
@@ -464,10 +503,12 @@ function createRunner({ home = defaultHome(), scheduler = null, now = Date.now }
       trigger,
       status: o.status,
       verdict: o.verdict || null,
+      attempts,
+      check,
       summary: A.summaryOf(text),
       error: String(o.error || '').slice(0, 400),
       text: text.slice(0, MAX_TEXT),
-      lessons: A.lessonsOf(text),
+      lessons: learned.filter((l, i) => learned.findIndex((x) => A.sameLesson(x, l)) === i).slice(0, 4),
       suggestion: A.suggestionOf(text),
       usage: r.usage || null,
       provider: a.provider,

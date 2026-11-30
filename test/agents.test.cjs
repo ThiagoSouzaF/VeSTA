@@ -122,7 +122,7 @@ test('what the agent learned: its "Lição:" lines, a suggested task, the failur
     ['Electron não abriu', 'travou no build']
   );
   const p = A.buildPrompt(agent, { now: WED_10, skills: [{ name: 'depurar-testes', body: 'Isole o teste.' }] });
-  assert.match(p, /## O que você já aprendeu \(aprovado pela pessoa\)\n- Use npm test, não npx\n\n/);
+  assert.match(p, /## O que você já aprendeu\n- Use npm test, não npx\n\n/);
   assert.doesNotMatch(p, /Ainda não aprovada/, 'pending lessons wait for the yes');
   assert.match(p, /com problema desde a última que deu certo\n- .+: Electron não abriu\n- .+: travou no build\n/);
   assert.doesNotMatch(p, /antiga/);
@@ -295,7 +295,7 @@ test('learning: lessons wait for a yes, a suggested task replaces the prompt onl
   );
   ({ chatId } = engine.runNow({ id }));
   await new Promise((r) => setImmediate(r));
-  assert.doesNotMatch(sent[1].text, /aprovado pela pessoa/, 'nothing approved yet');
+  assert.doesNotMatch(sent[1].text, /O que você já aprendeu/, 'nothing approved yet');
   answer(chatId, 'Resumo: ok');
   engine.lesson({ id, lessonId: a.lessons[1].id, action: 'keep' });
   engine.lesson({ id, lessonId: a.lessons[0].id, action: 'drop' });
@@ -321,7 +321,7 @@ test('learning: lessons wait for a yes, a suggested task replaces the prompt onl
   assert.equal(a.suggestion, null);
   ({ chatId } = engine.runNow({ id }));
   await new Promise((r) => setImmediate(r));
-  assert.match(sent[2].text, /aprovado pela pessoa\)\n- Nunca rode o deploy\n- rode o build antes dos testes/);
+  assert.match(sent[2].text, /O que você já aprendeu\n- Nunca rode o deploy\n- rode o build antes dos testes/);
   assert.match(sent[2].text, /## Tarefa\nRode o build e depois os testes\.$/);
   assert.doesNotMatch(sent[2].text, /dist/, 'the dropped lesson never reaches a run');
   answer(chatId, 'Lição: A saída fica em dist\nResumo: ok\nPedido sugerido: outra coisa');
@@ -364,22 +364,32 @@ test('the verdict: only ok is a success; partial, failed and needs-you are runs 
   assert.match(A.buildPrompt(A.normalizeAgent(FORM)), /"Veredito: ok", "Veredito: parcial"/);
 });
 
-test('a partial run is not ok: it shows its verdict and reaches the next run; a place run of an older runner too', async () => {
+test('a partial verdict gets another turn in the same chat; the lesson that solved it counts at once', async () => {
   const { store, engine, sent, answer } = setup();
   const id = engine.create(FORM);
-  let { chatId } = engine.runNow({ id });
-  answer(chatId, 'Testes passaram.\nResumo: a obra do dia não mudou.\nVeredito: parcial\nLição: confira a obra.');
-  const a = store.state.agents[0];
-  assert.deepEqual(
-    [a.runs[0].status, a.runs[0].verdict, a.runs[0].error],
-    ['error', 'partial', 'Parcial: a obra do dia não mudou.']
-  );
-  assert.equal(a.lessons[0].text, 'confira a obra.', 'a run with a problem still teaches');
-  ({ chatId } = engine.runNow({ id }));
+  const { chatId } = engine.runNow({ id });
   await new Promise((r) => setImmediate(r));
-  assert.match(sent.at(-1).text, /com problema desde a última que deu certo\n- .+: Parcial: a obra do dia não mudou\./);
-  answer(chatId, 'Resumo: corrigi a obra.\nVeredito: ok');
-  assert.deepEqual([a.runs[0].status, a.runs[0].verdict], ['ok', 'ok']);
+  answer(chatId, 'Testes passaram.\nResumo: a obra do dia não mudou.\nVeredito: parcial\nLição: rode os testes antes.');
+  const a = store.state.agents[0];
+  assert.deepEqual([a.runs[0].status, a.runs[0].attempts], ['running', 2], 'not over: one more turn');
+  assert.equal(a.lessons[0].status, 'pending', 'learned while it still has a problem: waits for a yes');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sent.at(-1).chatId, chatId, 'the same chat');
+  assert.match(
+    sent.at(-1).text,
+    /Seu veredito não foi ok: Parcial: a obra do dia não mudou\.\nEsta é a tentativa 2 de 3/
+  );
+  answer(chatId, 'Resumo: corrigi a obra.\nVeredito: ok\nLição: a obra vem da API do museu.');
+  assert.deepEqual([a.runs[0].status, a.runs[0].verdict, a.runs.length], ['ok', 'ok', 1]);
+  assert.deepEqual(
+    a.lessons.map((l) => [l.text, l.status, l.from]),
+    [
+      ['a obra vem da API do museu.', 'kept', 'fixed'],
+      ['rode os testes antes.', 'kept', 'fixed'],
+    ],
+    'the run solved a problem: what it learned counts, and the person can still drop it'
+  );
+  // A place run of an older runner (no loop there) is read again here.
   const rec = {
     id: 'r-place',
     at: WED_10 + 1,
@@ -390,4 +400,101 @@ test('a partial run is not ok: it shows its verdict and reaches the next run; a 
   assert.equal(engine.importRun(id, { ...rec, summary: 'sem rede.' }, 'pc'), true);
   const placed = a.runs.find((r) => r.id === 'r-place');
   assert.deepEqual([placed.status, placed.verdict, placed.error], ['error', 'failed', 'Falhou: sem rede.']);
+});
+
+test('the loop stops after the last attempt and at "precisa de você"; a run with a problem is tried again sooner', async () => {
+  const { store, engine, sent, answer, clock } = setup();
+  const id = engine.create(FORM);
+  const { chatId } = engine.runNow({ id });
+  const a = store.state.agents[0];
+  for (let i = 0; i < A.MAX_ATTEMPTS; i++) answer(chatId, 'Resumo: sem rede.\nVeredito: falhou');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sent.length, A.MAX_ATTEMPTS, 'the first message and two more turns');
+  assert.deepEqual([a.runs[0].status, a.runs[0].attempts, a.runs[0].error], ['error', 3, 'Falhou: sem rede.']);
+  const hour = 3600000;
+  assert.equal(a.retryAt, WED_10 + hour, 'one hour later, before tomorrow 08:30');
+  assert.equal(a.nextRunAt, a.retryAt);
+  clock(a.retryAt);
+  engine.tick();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(a.runs[0].trigger, 'retry');
+  answer(a.runs[0].chatId, 'Resumo: falta o login do Gmail.\nVeredito: precisa de você');
+  assert.deepEqual([a.runs[0].status, a.runs[0].verdict, a.runs[0].attempts], ['error', 'needs-you', undefined]);
+  assert.equal(a.retryAt, null, 'waiting for the person: no retry');
+  assert.equal(a.nextRunAt, at(2026, 11, 19, 8, 30));
+  // The chain: 1 h, 4 h, then the schedule; never for an agent that only runs on request.
+  const run = (trigger) => ({ status: 'error', verdict: 'failed', chatId: 'c', endedAt: 1, trigger });
+  const agent = (runs, kind = 'daily') => ({ enabled: true, schedule: { kind }, runs });
+  assert.equal(A.retryAt(agent([run('retry'), run('schedule')])), 1 + 4 * hour);
+  assert.equal(A.retryAt(agent([run('retry'), run('retry'), run('schedule')])), null);
+  assert.equal(A.retryAt(agent([run('manual')], 'manual')), null);
+  assert.equal(A.retryAt(agent([{ ...run('schedule'), chatId: null }])), null, 'a start that never happened');
+  assert.equal(A.retryAt(agent([{ ...run('schedule'), stopped: true }])), null, 'the person stopped it');
+  const stop = engine.runNow({ id }).chatId;
+  answer(stop, '', 'stopped');
+  assert.deepEqual([a.runs[0].error, a.retryAt], ['Você parou a execução.', null]);
+});
+
+test('with criteria, an ok goes to an independent read-only check; a failed check is one more turn', async () => {
+  const { store, engine, sent, answer } = setup();
+  const id = engine.create({ ...FORM, criteria: '- A aba E-mails mostra mensagens de hoje\n2. Notícias de hoje\n\n' });
+  const a = store.state.agents[0];
+  assert.deepEqual(a.criteria, ['A aba E-mails mostra mensagens de hoje', 'Notícias de hoje']);
+  const { chatId } = engine.runNow({ id });
+  await new Promise((r) => setImmediate(r));
+  assert.match(sent[0].text, /## Pronto quando\n- A aba E-mails mostra mensagens de hoje\n- Notícias de hoje\n/);
+  assert.doesNotMatch(sent[0].text, /Critério sugerido/, 'it already has criteria');
+  answer(chatId, 'Resumo: tudo certo.\nVeredito: ok');
+  const run = a.runs[0];
+  assert.deepEqual([run.status, run.phase], ['running', 'check']);
+  const check = store.chat(run.checkChatId);
+  assert.deepEqual(
+    [check.mode, check.agentId, check.agentCheck, check.model],
+    ['read', id, run.id, 'claude-sonnet-5-5'],
+    'read-only, hidden with the agent, a lighter model'
+  );
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sent.at(-1).chatId, check.id);
+  assert.match(sent.at(-1).text, /Não confie no relato/);
+  assert.match(sent.at(-1).text, /## O que o agent respondeu\nResumo: tudo certo\./);
+  answer(check.id, '- E-mails: vazia.\nConferência: falhou: a aba E-mails está vazia');
+  assert.deepEqual([run.status, run.phase, run.attempts, run.check], ['running', undefined, 2, 'failed']);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sent.at(-1).chatId, chatId);
+  assert.match(sent.at(-1).text, /conferência independente.+: a aba E-mails está vazia\./);
+  answer(chatId, 'Resumo: renovei o token.\nVeredito: ok\nLição: o token do Gmail vence em 7 dias.');
+  assert.equal(run.phase, 'check', 'checked again');
+  answer(run.checkChatId, 'Conferência: ok');
+  assert.deepEqual([run.status, run.verdict, run.check], ['ok', 'ok', 'ok']);
+  assert.equal(a.lessons[0].from, 'fixed');
+  // No way to check: the agent's ok stands, marked as not checked. Without the check, an ok is an ok.
+  const second = engine.runNow({ id }).chatId;
+  answer(second, 'Resumo: ok.\nVeredito: ok');
+  answer(a.runs[0].checkChatId, 'Conferência: não deu: sem navegador aqui');
+  assert.deepEqual([a.runs[0].status, a.runs[0].check], ['ok', 'unsure']);
+  engine.update({ id, ...FORM, criteria: a.criteria, check: false });
+  const third = engine.runNow({ id }).chatId;
+  answer(third, 'Resumo: ok.\nVeredito: ok');
+  const last = store.state.agents[0].runs[0];
+  assert.deepEqual([last.status, last.checkChatId], ['ok', undefined]);
+});
+
+test('a task without criteria: the agent proposes some, used only on a yes', async () => {
+  const { store, engine, sent, answer } = setup();
+  const id = engine.create(FORM);
+  const { chatId } = engine.runNow({ id });
+  await new Promise((r) => setImmediate(r));
+  assert.match(sent[0].text, /"Critério sugerido: …"/);
+  answer(
+    chatId,
+    'Resumo: ok.\nVeredito: ok\nCritério sugerido: o painel abre sem erro\n- **Critério sugerido:** notícias de hoje'
+  );
+  const a = store.state.agents[0];
+  assert.deepEqual(a.criteriaSuggestion.items, ['o painel abre sem erro', 'notícias de hoje']);
+  engine.criteria({ id, accept: true });
+  assert.deepEqual([a.criteria, a.criteriaSuggestion], [['o painel abre sem erro', 'notícias de hoje'], null]);
+  engine.runNow({ id });
+  await new Promise((r) => setImmediate(r));
+  assert.match(sent.at(-1).text, /## Pronto quando\n- o painel abre sem erro/);
+  assert.doesNotMatch(sent.at(-1).text, /Critério sugerido/);
 });

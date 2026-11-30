@@ -2,10 +2,15 @@
 // its runs or from a correction in the chat), the ones that count, and a lesson the person writes. Only kept lessons
 // reach the next runs.
 import { useState } from 'react';
-import { Check, Lightbulb, Plus, Trash2, Wand2 } from 'lucide-react';
+import { Check, ListChecks, Lightbulb, Plus, Trash2, Wand2 } from 'lucide-react';
 import { agoLabel, keptLessons, pendingLessons } from '../../lib/agents';
 
-const FROM = { run: 'numa execução', chat: 'na conversa, com você', person: 'você ensinou' };
+const FROM = {
+  run: 'numa execução',
+  chat: 'na conversa, com você',
+  person: 'você ensinou',
+  fixed: 'ao resolver um problema: vale já, apague se não quiser',
+};
 
 export function AgentLearning({ agent: a, now, busy, act }) {
   const [text, setText] = useState('');
@@ -46,6 +51,38 @@ export function AgentLearning({ agent: a, now, busy, act }) {
               className="secondary-button"
               disabled={busy}
               onClick={() => act('agentSuggestion', { id: a.id, accept: false }, 'Sugestão dispensada')}
+            >
+              Dispensar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {a.criteriaSuggestion && (
+        <div className="agent-suggestion" data-criteria-suggestion>
+          <div className="agent-learn-meta">
+            <ListChecks size={14} />
+            <b>Critérios de pronto sugeridos</b>
+            <span>{agoLabel(a.criteriaSuggestion.at, now)}</span>
+          </div>
+          <ul>
+            {a.criteriaSuggestion.items.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          <div className="agent-learn-actions">
+            <button
+              className="primary-button"
+              disabled={busy}
+              onClick={() => act('agentCriteria', { id: a.id, accept: true }, 'O agent confere estes critérios')}
+            >
+              <Check size={14} />
+              Usar estes critérios
+            </button>
+            <button
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => act('agentCriteria', { id: a.id, accept: false }, 'Sugestão dispensada')}
             >
               Dispensar
             </button>

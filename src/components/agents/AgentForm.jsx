@@ -1,7 +1,7 @@
 // Creating or editing an agent: its name, the AI (and model), where it works, what it does, when it runs and what it
 // may touch. The sentence under "Quando" shows the schedule in words and the next time, as the person types.
 import { useMemo, useState } from 'react';
-import { Brain, BookOpen, History } from 'lucide-react';
+import { Brain, BookOpen, History, ShieldCheck } from 'lucide-react';
 import { PROVIDERS } from '../../lib/constants';
 import { modelLabel } from '../../lib/format';
 import { ProviderIcon } from '../ProviderIcon';
@@ -30,6 +30,8 @@ export const blankAgent = (integrations = {}) => ({
   skills: true,
   skillNames: [],
   catchUp: true,
+  criteria: [],
+  check: true,
   enabled: true,
   schedule: { kind: 'weekdays', time: '08:30', days: [1, 3, 5], hours: 4 },
 });
@@ -165,6 +167,19 @@ export function AgentForm({
           rows={5}
           placeholder="Escreva como pediria num chat. Pode chamar uma skill com /nome."
           onChange={(e) => set({ prompt: e.target.value })}
+        />
+      </div>
+
+      <div className="agent-field">
+        <label htmlFor="agent-criteria">
+          PRONTO QUANDO <small>um por linha: o que você vê quando deu certo</small>
+        </label>
+        <textarea
+          id="agent-criteria"
+          value={Array.isArray(f.criteria) ? f.criteria.join('\n') : f.criteria || ''}
+          rows={3}
+          placeholder={'A aba E-mails mostra as mensagens de hoje\nO painel abre sem erro'}
+          onChange={(e) => set({ criteria: e.target.value })}
         />
       </div>
 
@@ -322,6 +337,13 @@ export function AgentForm({
           hint="Se o VeSTA estava fechado na hora, roda uma vez ao abrir."
           on={f.catchUp}
           onChange={(catchUp) => set({ catchUp })}
+        />
+        <Toggle
+          icon={ShieldCheck}
+          label="Conferência independente"
+          hint="Com critérios, outra IA, só lendo, confere o resultado antes de aceitar um ok."
+          on={f.check !== false}
+          onChange={(check) => set({ check })}
         />
       </div>
 

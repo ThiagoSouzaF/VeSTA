@@ -14,6 +14,7 @@ function agentMethods(ctx) {
     agentSeen: done(() => ctx.agents.seen()),
     agentLesson: done((a) => ctx.agents.lesson(a)),
     agentSuggestion: done((a) => ctx.agents.suggestion(a)),
+    agentCriteria: done((a) => ctx.agents.criteria(a)),
     // The screen also needs the chat of the run, to open it.
     agentRun: async (args) => ({ ...(await ctx.agents.runNow(args || {})), state: ctx.state() }),
   };

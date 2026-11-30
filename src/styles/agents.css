@@ -1142,3 +1142,9 @@
   color: inherit;
   opacity: 0.7;
 }
+.agent-suggestion ul {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}

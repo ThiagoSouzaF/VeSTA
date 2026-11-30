@@ -1,7 +1,11 @@
 // Agent Mode in the main process: keeps state.agents, wakes them on their schedule and runs each time in a chat of its
 // own (agentId set, outside Conversas) through the regular send flow, so memory, skills and permissions are the ones
-// every chat has. A finished turn ('chat-done' on the bus) closes the run with a one-line summary.
-// What the agent learns (its "Lição:" lines, a "Pedido sugerido:") waits for the person's yes before it counts.
+// every chat has. A finished turn ('chat-done' on the bus) closes the run with a one-line summary, unless:
+// - its verdict is partial or failed: another turn in the same chat asks to fix it (up to A.MAX_ATTEMPTS turns);
+// - it is ok and the agent has criteria ("Pronto quando"): a fresh read-only chat checks them first, and a failed
+//   check is one more turn of the loop.
+// A run that still ends with a problem is tried again sooner (A.retryAt). What the agent learns (its "Lição:" lines, a
+// "Pedido sugerido:", "Critério sugerido:") waits for the person's yes, except the lessons of a run that solved a problem.
 // deps (tests): { send(ctx, args), now(), installed(provider), skill(name) -> { name, body } | null, setInterval,
 //                 clearInterval }
 const { randomUUID } = require('node:crypto');
@@ -39,7 +43,9 @@ function createAgentEngine(ctx, deps = {}) {
     ).list;
   };
   const schedule = (a) => {
-    a.nextRunAt = a.enabled ? A.nextRun(a.schedule, now()) : null;
+    const at = a.enabled ? A.nextRun(a.schedule, now()) : null;
+    a.retryAt = A.retryAt(a);
+    a.nextRunAt = a.retryAt && (!at || a.retryAt < at) ? a.retryAt : at;
   };
 
   // ---- Editing ---------------------------------------------------------------------------------------------------
@@ -108,6 +114,14 @@ function createAgentEngine(ctx, deps = {}) {
       Object.assign(a, { prompt: A.normalizeAgent({ ...a, prompt: a.suggestion.text }).prompt, updatedAt: now() });
     }
     a.suggestion = null;
+    commit();
+  }
+  // Criteria the agent proposed: used on a yes; either way the proposal goes.
+  function criteria({ id, accept }) {
+    const a = find(id);
+    if (!a.criteriaSuggestion) return;
+    if (accept) Object.assign(a, { criteria: A.normalizeCriteria(a.criteriaSuggestion.items), updatedAt: now() });
+    a.criteriaSuggestion = null;
     commit();
   }
   function seen() {
@@ -183,8 +197,13 @@ function createAgentEngine(ctx, deps = {}) {
       place,
       usage: rec.usage || null,
     };
+    if (rec.attempts > 1) run.attempts = rec.attempts;
+    if (rec.check) run.check = rec.check;
     a.runs = [...(a.runs || []), run].sort((x, y) => y.at - x.at).slice(0, A.MAX_RUNS);
     if (rec.status === 'ok' && rec.text) learn(a, String(rec.text), run.id, 'place');
+    // Lessons of the earlier turns of its correction loop.
+    for (const l of rec.status === 'ok' ? rec.lessons || [] : []) learn(a, 'Lição: ' + l, run.id, 'place');
+    if (run.status === 'ok') keepFixed(a, run);
     a.lastRunAt = Math.max(a.lastRunAt || 0, run.at);
     a.unseen = (a.unseen || 0) + 1;
     return true;
@@ -205,29 +224,87 @@ function createAgentEngine(ctx, deps = {}) {
     }
     const suggested = A.suggestionOf(text);
     if (suggested && suggested !== a.prompt) a.suggestion = { text: redact(suggested), at: now(), runId };
+    const items = a.criteria?.length ? [] : A.criteriaOf(text);
+    if (items.length) a.criteriaSuggestion = { items: items.map(redact), at: now(), runId };
   }
-  function finish(agentId, runId, status, summary, error = '', verdict = null) {
+  // The pending lessons of a run that solved a problem count at once ('fixed'); the person can still drop them.
+  function keepFixed(a, run) {
+    const runs = a.runs || [];
+    const previous = runs[runs.indexOf(run) + 1];
+    if (!A.solvedProblem(run, previous)) return;
+    for (const l of a.lessons || [])
+      if (l.runId === run.id && l.status === 'pending') Object.assign(l, { status: 'kept', from: 'fixed' });
+  }
+  // extra: { verdict, check, stopped } of the run.
+  function finish(agentId, runId, status, summary, error = '', extra = {}) {
     const a = agents().find((x) => x.id === agentId);
     const run = a?.runs?.find((r) => r.id === runId);
     if (!run || run.status !== 'running') return;
     if (summary) learn(a, summary, runId, 'run');
+    delete run.phase;
     Object.assign(run, {
       status,
       endedAt: now(),
       summary: A.summaryOf(summary),
       error: error ? redact(String(error)).slice(0, 400) : '',
-      ...(verdict && { verdict }),
     });
+    for (const [k, v] of Object.entries(extra)) if (v) run[k] = v;
+    if (status === 'ok') keepFixed(a, run);
     a.unseen = (a.unseen || 0) + 1;
+    schedule(a);
     commit();
+  }
+  // One more turn of the correction loop, in the run's own chat.
+  function retry(a, run, reason, check) {
+    run.attempts = (run.attempts || 1) + 1;
+    delete run.phase;
+    commit();
+    Promise.resolve()
+      .then(() => send(ctx, { chatId: run.chatId, text: A.retryPrompt({ reason, attempt: run.attempts, check }) }))
+      .catch((e) => finish(a.id, run.id, 'error', '', e.message));
+  }
+  // The independent check: a fresh chat (no memory of the work), read-only, the lighter model; hidden like the run's.
+  function startCheck(a, run, answer) {
+    const project = a.projectId ? store.state.projects.find((p) => p.id === a.projectId) : null;
+    const chat = store.addChat({
+      provider: a.provider,
+      model: A.checkModel(a),
+      projectId: project ? project.id : null,
+      mode: 'read',
+      memory: a.memory,
+    });
+    Object.assign(chat, {
+      title: ('Conferência · ' + a.name).slice(0, 100),
+      agentId: a.id,
+      agentCheck: run.id,
+      skills: false,
+    });
+    Object.assign(run, { phase: 'check', checkChatId: chat.id });
+    commit();
+    Promise.resolve()
+      .then(() => send(ctx, { chatId: chat.id, text: A.checkPrompt(a, answer, { projectName: project?.name || '' }) }))
+      // No check possible: the agent's ok stands, marked as not checked.
+      .catch(() => finish(a.id, run.id, 'ok', answer, '', { verdict: 'ok', check: 'unsure' }));
+  }
+  function onCheckDone(a, chat, status, reply) {
+    const run = a.runs?.find((r) => r.id === chat.agentCheck && r.status === 'running');
+    if (!run) return;
+    const work = store.state.chats.find((c) => c.id === run.chatId);
+    const answer = [...(work?.messages || [])].reverse().find((m) => m.role === 'assistant')?.text || '';
+    const c = status === 'done' && reply?.text ? A.checkOf(reply.text) : { result: 'unsure', note: '' };
+    if (c.result !== 'failed') return finish(a.id, run.id, 'ok', answer, '', { verdict: 'ok', check: c.result });
+    run.check = 'failed';
+    if ((run.attempts || 1) < A.MAX_ATTEMPTS) return retry(a, run, c.note, true);
+    finish(a.id, run.id, 'error', answer, 'Conferência: ' + c.note, { verdict: 'partial' });
   }
   // Every finished turn passes here; only the chats of agent runs matter.
   function onChatDone({ chatId, status }) {
     const chat = store.state.chats.find((c) => c.id === chatId);
     if (!chat?.agentId) return;
     const a = agents().find((x) => x.id === chat.agentId);
-    const run = a?.runs?.find((r) => r.chatId === chatId && r.status === 'running');
     const reply = [...chat.messages].reverse().find((m) => m.role === 'assistant');
+    if (chat.agentCheck) return a && onCheckDone(a, chat, status, reply);
+    const run = a?.runs?.find((r) => r.chatId === chatId && r.status === 'running');
     // A later turn in the run's chat (the person corrected or asked more): only what it learned counts.
     if (!run) {
       const before = (a?.lessons || []).length,
@@ -239,8 +316,20 @@ function createAgentEngine(ctx, deps = {}) {
     }
     if (status === 'done' && reply?.text) {
       const o = A.outcomeOf(reply.text);
-      finish(a.id, run.id, o.status, reply.text, o.error, o.verdict);
-    } else finish(a.id, run.id, 'error', reply?.text || '', reply?.error || 'A execução foi interrompida.');
+      const more = (run.attempts || 1) < A.MAX_ATTEMPTS;
+      if (o.status === 'error' && o.verdict !== 'needs-you' && more) {
+        learn(a, reply.text, run.id, 'run');
+        return retry(a, run, o.error, false);
+      }
+      if (o.status === 'ok' && a.check !== false && a.criteria?.length) {
+        learn(a, reply.text, run.id, 'run');
+        return startCheck(a, run, reply.text);
+      }
+      finish(a.id, run.id, o.status, reply.text, o.error, { verdict: o.verdict });
+    } else if (status === 'stopped')
+      // Stopped by the person: not tried again by itself.
+      finish(a.id, run.id, 'error', reply?.text || '', 'Você parou a execução.', { stopped: true });
+    else finish(a.id, run.id, 'error', reply?.text || '', reply?.error || 'A execução foi interrompida.');
   }
 
   // ---- Clock -----------------------------------------------------------------------------------------------------
@@ -264,7 +353,7 @@ function createAgentEngine(ctx, deps = {}) {
     missed = [];
     for (const [a, trigger] of [
       ...late.map((a) => [a, 'catch-up']),
-      ...A.dueAgents(agents(), now()).map((a) => [a, 'schedule']),
+      ...A.dueAgents(agents(), now()).map((a) => [a, a.retryAt && a.retryAt <= now() ? 'retry' : 'schedule']),
     ])
       if (agents().includes(a) && a.enabled && !A.isRunning(a))
         try {
@@ -297,6 +386,7 @@ function createAgentEngine(ctx, deps = {}) {
     remove,
     lesson,
     suggestion,
+    criteria,
     seen,
     runNow,
     importRun,

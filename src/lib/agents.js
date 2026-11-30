@@ -16,7 +16,11 @@ export const {
 } = shared;
 
 // What waits for the person's yes on an agent: pending lessons, a suggested task and a refinement proposal.
-export const toReview = (agent) => pendingLessons(agent).length + (agent.suggestion ? 1 : 0) + (agent.proposal ? 1 : 0);
+export const toReview = (agent) =>
+  pendingLessons(agent).length +
+  (agent.suggestion ? 1 : 0) +
+  (agent.criteriaSuggestion ? 1 : 0) +
+  (agent.proposal ? 1 : 0);
 
 const HOUR = 3600000;
 
@@ -44,7 +48,16 @@ export const STATUS = {
   off: 'inativo',
   new: 'nunca rodou',
 };
-export const TRIGGER = { schedule: 'agenda', manual: 'você pediu', 'catch-up': 'ao abrir' };
+export const TRIGGER = { schedule: 'agenda', manual: 'você pediu', 'catch-up': 'ao abrir', retry: 'nova tentativa' };
+// How a run went beyond its status: the turns of the correction loop and the independent check.
+export function runNotes(run) {
+  const out = [];
+  if (run.attempts > 1) out.push(run.attempts + ' tentativas');
+  if (run.phase === 'check') out.push('conferindo');
+  else if (run.check === 'ok') out.push('conferido');
+  else if (run.check === 'unsure' && run.status === 'ok') out.push('sem conferência');
+  return out;
+}
 
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });

@@ -110,6 +110,8 @@ function createPlaces(ctx, deps = {}) {
       schedule: a.schedule,
       catchUp: a.catchUp !== false,
       lessons: A.keptLessons(a).map((l) => l.text),
+      criteria: a.criteria || [],
+      check: a.check !== false,
       skills,
       cwd: placeId === PC ? project?.path || null : null,
       projectName: project?.name || '',

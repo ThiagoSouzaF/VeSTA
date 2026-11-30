@@ -3,8 +3,9 @@
 //   2. a new agent from the form: name, AI, task, "Dias úteis" at a time, mode; the card shows the schedule
 //   3. "Rodar agora": running on the card, then the result line, the diary, and the run's chat (outside Conversas)
 //   4. the clock: an agent whose time comes runs by itself (trigger "agenda"); the rail badge, cleared on the screen
-//   5. learning: an agent's "Lição:" lines and "Pedido sugerido:" wait for a yes in its drawer; what is kept (and a
-//      lesson the person writes) reaches the next run, with the failures since the last success
+//   5. learning: after runs with a problem, the "Lição:" lines of the run that worked count at once (and can be
+//      dropped); "Pedido sugerido:" waits for a yes in its drawer; what is kept (and a lesson the person writes)
+//      reaches the next run, with the failures since the last success
 //   6. off and on, and the Papel theme
 // Needs a fresh `npm run build`. Usage: node scripts/test-agents-e2e.cjs
 // Seeded agents are never due at launch: the fake driver is installed only after the window opens, so nothing may
@@ -233,6 +234,8 @@ const step = async (name, fn) => {
         await page.locator('.agent-skill-pick [data-skill="ui-revamp"]').getAttribute('aria-pressed'),
         'true'
       );
+      await page.locator('#agent-criteria').fill('- O resumo cita os commits de ontem\nDiz por onde começar');
+      await page.getByText('Conferência independente').click(); // off: this one is not checked by a second AI
       await shot('2-novo-agent');
       await page.getByRole('button', { name: 'Criar agent' }).click();
       await page.locator('.agent-drawer[data-agent="Bom dia do VeSTA"] .agent-diary').waitFor();
@@ -243,6 +246,7 @@ const step = async (name, fn) => {
       assert.ok(a.nextRunAt > Date.now());
       assert.equal(new Date(a.nextRunAt).getHours(), 7);
       assert.deepEqual(a.skillNames, ['ui-revamp']);
+      assert.deepEqual([a.criteria, a.check], [['O resumo cita os commits de ontem', 'Diz por onde começar'], false]);
       assert.match(await page.locator('.agent-drawer .agent-skill-chips').innerText(), /\/ui-revamp/);
     });
 
@@ -315,32 +319,48 @@ const step = async (name, fn) => {
       await agentUntil('a-testes', (a) => a.runs[0].status === 'ok');
       const first = (await turns())[before];
       assert.match(first.prompt, /com problema desde a última que deu certo\n- .+: test-remote-e2e: 2 falhas/);
-      assert.doesNotMatch(first.prompt, /aprovado pela pessoa/);
+      assert.doesNotMatch(first.prompt, /O que você já aprendeu/);
+      // The runs before had a problem and this one worked: its lessons count at once; only the task waits for a yes.
       await card('Testes de toda noite').locator('.agent-review').waitFor();
-      assert.equal(await card('Testes de toda noite').locator('.agent-review').innerText(), '3 para revisar');
-      assert.match(await page.locator('.agents-strip').innerText(), /3\s*aprendizados para revisar/);
+      assert.equal(await card('Testes de toda noite').locator('.agent-review').innerText(), '1 para revisar');
       await card('Testes de toda noite').click();
       const drawer = page.locator('.agent-drawer[data-agent="Testes de toda noite"]');
       await drawer.locator('.agent-suggestion').waitFor();
-      assert.equal(await drawer.locator('[data-lesson="pending"]').count(), 2);
+      assert.equal(await drawer.locator('[data-lesson="pending"]').count(), 0);
+      assert.equal(await drawer.locator('[data-lesson="kept"]').count(), 2);
+      assert.match(await drawer.locator('[data-lesson="kept"]').first().innerText(), /ao resolver um problema/);
       await shot('5-aprendeu');
-      await drawer.getByRole('button', { name: /^Manter a lição: o test-remote-e2e/ }).click();
-      await drawer.locator('[data-lesson="kept"]').waitFor();
+      // Undoing a lesson the agent kept by itself.
       await drawer.getByRole('button', { name: /^Apagar a lição: rode npm run build/ }).click();
-      await drawer.locator('[data-lesson="pending"]').waitFor({ state: 'detached' });
+      await page.waitForFunction(() => document.querySelectorAll('[data-lesson="kept"]').length === 1);
       await drawer.getByLabel('Ensinar uma lição').fill('Nunca rode o deploy');
       await drawer.getByRole('button', { name: 'Ensinar' }).click();
       await page.waitForFunction(() => document.querySelectorAll('[data-lesson="kept"]').length === 2);
       await drawer.getByRole('button', { name: 'Usar este pedido' }).click();
       await drawer.locator('.agent-suggestion').waitFor({ state: 'detached' });
       assert.match(await drawer.locator('.agent-prompt').innerText(), /^Rode npm run build e depois npm test/);
+      // Criteria the agent proposed ("Critério sugerido:") are used on a yes.
+      await app.evaluate(
+        ({}, id) => {
+          const main = process.mainModule.require(id.dir + '/main.cjs');
+          const a = main.ctx.store.state.agents.find((x) => x.id === id.id);
+          a.criteriaSuggestion = { items: ['npm test termina sem falhas'], at: Date.now(), runId: null };
+          a.check = false;
+          main.ctx.sync?.();
+        },
+        { id: 'a-testes', dir: path.join(root, 'electron').split(String.fromCharCode(92)).join('/') }
+      );
+      await drawer.locator('[data-criteria-suggestion]').waitFor();
+      await shot('5b-criterios-sugeridos');
+      await drawer.getByRole('button', { name: 'Usar estes critérios' }).click();
+      await drawer.locator('[data-criteria-suggestion]').waitFor({ state: 'detached' });
       const a = (await state()).agents.find((x) => x.id === 'a-testes');
       assert.deepEqual(
         a.lessons.map((l) => [l.status, l.from]),
         [
           ['kept', 'person'],
-          ['dropped', 'run'],
-          ['kept', 'run'],
+          ['dropped', 'fixed'],
+          ['kept', 'fixed'],
         ]
       );
       assert.equal(a.suggestion, null);
@@ -352,11 +372,12 @@ const step = async (name, fn) => {
       const next = (await turns()).at(-1).prompt;
       assert.match(
         next,
-        /aprovado pela pessoa\)\n- Nunca rode o deploy\n- o test-remote-e2e falha quando a porta 4319/
+        /O que você já aprendeu\n- Nunca rode o deploy\n- o test-remote-e2e falha quando a porta 4319/
       );
       assert.doesNotMatch(next, /rode npm run build antes dos E2E/, 'the dropped lesson is gone');
       assert.doesNotMatch(next, /com problema desde/);
       assert.match(next, /## Tarefa\nRode npm run build e depois npm test\./);
+      assert.match(next, /## Pronto quando\n- npm test termina sem falhas\n/);
       // The same answer again: lessons it has, or that were dropped, are not proposed again; the suggestion is the
       // task itself.
       const again = (await state()).agents.find((x) => x.id === 'a-testes');

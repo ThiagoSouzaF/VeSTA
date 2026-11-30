@@ -30,6 +30,26 @@ process.stdin.on('end', () => {
   );
   return { exe: process.execPath, args: [file] };
 }
+// A fake Claude that answers each call with the next reply of a list (the last one repeats); every input is kept.
+function fakeSeq(dir, replies) {
+  const file = path.join(dir, 'fake-seq.cjs');
+  const log = path.join(dir, 'seq.json');
+  fs.writeFileSync(
+    file,
+    `const fs = require('node:fs');
+let input = '';
+process.stdin.on('data', (d) => (input += d));
+process.stdin.on('end', () => {
+  const asked = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)}, 'utf8')) : [];
+  asked.push({ args: process.argv.slice(2), input });
+  fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(asked));
+  const replies = ${JSON.stringify(replies)};
+  const result = replies[Math.min(asked.length, replies.length) - 1];
+  console.log(JSON.stringify({ type: 'result', is_error: false, result, usage: { input_tokens: 1, output_tokens: 1 } }));
+});`
+  );
+  return { ai: { exe: process.execPath, args: [file] }, asked: () => JSON.parse(fs.readFileSync(log, 'utf8')) };
+}
 const seen = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'seen.txt'), 'utf8'));
 const pkg = (over = {}) => {
   const p = {
@@ -190,6 +210,33 @@ test('runner: a failing AI, a missing AI and a run already going', async () => {
   fs.writeFileSync(path.join(home, 'agents', slug, 'running.json'), JSON.stringify({ pid: process.pid, at: 1 }));
   assert.equal((await runner.run(slug)).skipped, 'já está rodando');
   await assert.rejects(runner.remove(slug), /rodando/);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('runner: the correction loop and the independent check, with calls that do not remember', async () => {
+  const home = tmp('loop');
+  const runner = createRunner({ home, scheduler: spyScheduler() });
+  const fake = fakeSeq(home, [
+    'Resumo: faltou a obra.\nVeredito: parcial',
+    'Resumo: obra trocada.\nVeredito: ok\nLição: a obra vem da API.',
+    'Conferência: falhou: a obra é a mesma de ontem',
+    'Resumo: agora sim.\nVeredito: ok',
+    'Conferência: ok',
+  ]);
+  runner.setConfig({ ais: { claude: fake.ai } });
+  const { slug } = await runner.install(pkg({ criteria: ['A obra muda todo dia'], check: true }));
+  await runner.run(slug);
+  const asked = fake.asked();
+  assert.equal(asked.length, 5);
+  assert.match(asked[0].input, /## Pronto quando\n- A obra muda todo dia/);
+  assert.match(asked[1].input, /## Sua resposta na tentativa anterior\nResumo: faltou a obra\.[\s\S]+tentativa 2 de 3/);
+  assert.match(asked[2].input, /Não confie no relato/);
+  assert.ok(asked[2].args.includes('plan'), 'the check never edits');
+  assert.match(asked[3].input, /conferência independente.+a obra é a mesma de ontem[\s\S]+tentativa 3 de 3/);
+  const [rec] = runner.runs(slug);
+  assert.deepEqual([rec.status, rec.verdict, rec.attempts, rec.check], ['ok', 'ok', 3, 'ok']);
+  assert.deepEqual(rec.lessons, ['a obra vem da API.'], 'learned on the way');
+  assert.deepEqual(rec.usage, { input: 5, cached: 0, output: 5 }, 'every call counts');
   fs.rmSync(home, { recursive: true, force: true });
 });
 

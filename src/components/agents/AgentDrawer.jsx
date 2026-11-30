@@ -13,6 +13,7 @@ import { RefinePanel } from '../refine/RefinePanel';
 import {
   STATUS,
   VERDICT_LABEL,
+  runNotes,
   TRIGGER,
   agoLabel,
   describeSchedule,
@@ -224,6 +225,9 @@ export function AgentDrawer({
                         <b>{whenLabel(r.at, now)}</b>
                         <span>{TRIGGER[r.trigger] || r.trigger}</span>
                         {duration(r) && <span>{duration(r)}</span>}
+                        {runNotes(r).map((n) => (
+                          <span key={n}>{n}</span>
+                        ))}
                         <span className={'agent-status ' + (r.status === 'running' ? 'running' : r.status)}>
                           <i />
                           {r.status === 'running'
