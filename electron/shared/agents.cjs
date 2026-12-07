@@ -227,14 +227,18 @@ function retryPrompt({ reason, attempt, check = false }) {
 const followUpPrompt = (base, last, retry) =>
   base + '\n\n## Sua resposta na tentativa anterior\n' + String(last || '').slice(-4000) + '\n\n## Agora\n' + retry;
 
-// The message of the independent check: the task, the criteria and what the agent says it did. Read-only.
-function checkPrompt(agent, answer, { projectName = '' } = {}) {
+// The message of the independent check: the task, the criteria and what the agent says it did. copy: it runs in a
+// disposable copy of the project with full access (util/judge-copy.cjs); otherwise it only reads.
+function checkPrompt(agent, answer, { projectName = '', copy = false } = {}) {
   return [
     'Você confere o trabalho do agent "' +
       agent.name +
       '" do VeSTA' +
       (projectName ? ', no projeto ' + projectName : '') +
-      '. Ele diz que terminou. Não confie no relato: confira você mesmo, sem alterar nada (leia arquivos, rode só comandos que não mudam nada, abra o que a pessoa abriria).',
+      '. Ele diz que terminou. Não confie no relato: confira você mesmo.' +
+      (copy
+        ? ' Você está numa cópia descartável do projeto, com acesso total: rode, instale, suba o app e abra o que a pessoa abriria. Nada do que mudar aqui volta para a pessoa, então não conserte o trabalho: só confira.'
+        : ' Sem alterar nada: leia arquivos, rode só comandos que não mudam nada, abra o que a pessoa abriria.'),
     '## Tarefa do agent\n' + agent.prompt,
     '## Pronto quando\n' + agent.criteria.map((c) => '- ' + c).join('\n'),
     '## O que o agent respondeu\n' + String(answer || '').slice(-4000),

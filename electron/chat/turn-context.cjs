@@ -129,7 +129,11 @@ function preamble(ctx, chat, { servers, context, assistant }) {
   const mode = providers.modeOf(chat);
   const hints = freshSession(chat) || chat.hintsMode !== mode ? servers.hints : [];
   if (hints.length) chat.hintsMode = mode;
+  // A Skill System on: what it is and its entry skill, once per native session or when it changed.
+  const system = ctx.systems?.briefFor(chat, { fresh: freshSession(chat) }) || '';
+  if (system) note(assistant, 'skill', 'Sistema ' + chat.system.name, 'Contexto do VeSTA e a skill de entrada.');
   return [
+    system,
     questBrief ? '<quest>\n' + questBrief + '\n</quest>' : '',
     ...hints,
     context

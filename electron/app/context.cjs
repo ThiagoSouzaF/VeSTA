@@ -37,6 +37,8 @@ function createContext({ app, dialog, shell, bus }) {
         following: ctx.follows.snapshot(),
         // Skills: the library (small metadata, no texts) and the imports waiting for review.
         skills: ctx.skills ? ctx.skills.summary() : { list: [], drafts: [] },
+        // Skill Systems: their metadata (skills, origin, trust); the texts stay on disk.
+        systems: ctx.systems ? ctx.systems.list() : [],
         appVersion: app.getVersion(),
       };
     },

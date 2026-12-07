@@ -11,6 +11,7 @@ const FILES = [
   ['scheduler.cjs', 'runner/scheduler.cjs'],
   ['agents.cjs', 'shared/agents.cjs'],
   ['privacy.cjs', 'app/privacy.cjs'],
+  ['judge-copy.cjs', 'util/judge-copy.cjs'],
 ];
 const contents = () => FILES.map(([name, from]) => [name, fs.readFileSync(path.join(ELECTRON_DIR, from))]);
 function runnerHash() {

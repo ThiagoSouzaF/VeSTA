@@ -41,7 +41,7 @@ let input = '';
 process.stdin.on('data', (d) => (input += d));
 process.stdin.on('end', () => {
   const asked = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)}, 'utf8')) : [];
-  asked.push({ args: process.argv.slice(2), input });
+  asked.push({ args: process.argv.slice(2), input, cwd: process.cwd() });
   fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(asked));
   const replies = ${JSON.stringify(replies)};
   const result = replies[Math.min(asked.length, replies.length) - 1];
@@ -231,7 +231,10 @@ test('runner: the correction loop and the independent check, with calls that do 
   assert.match(asked[0].input, /## Pronto quando\n- A obra muda todo dia/);
   assert.match(asked[1].input, /## Sua resposta na tentativa anterior\nResumo: faltou a obra\.[\s\S]+tentativa 2 de 3/);
   assert.match(asked[2].input, /Não confie no relato/);
-  assert.ok(asked[2].args.includes('plan'), 'the check never edits');
+  assert.ok(asked[2].args.includes('bypassPermissions'), 'full access, in a copy');
+  assert.match(require('node:path').basename(asked[2].cwd), /^vesta-judge-/, 'a disposable copy of the work folder');
+  assert.equal(fs.existsSync(asked[2].cwd), false, 'removed after the check');
+  assert.match(asked[2].input, /cópia descartável/);
   assert.match(asked[3].input, /conferência independente.+a obra é a mesma de ontem[\s\S]+tentativa 3 de 3/);
   const [rec] = runner.runs(slug);
   assert.deepEqual([rec.status, rec.verdict, rec.attempts, rec.check], ['ok', 'ok', 3, 'ok']);

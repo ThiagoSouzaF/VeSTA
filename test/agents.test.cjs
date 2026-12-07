@@ -141,7 +141,7 @@ const dirs = [];
 test.after(() => {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
-function setup({ installed = true, skills = {} } = {}) {
+function setup({ installed = true, skills = {}, copy } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vesta-agents-'));
   dirs.push(dir);
   const store = new Store(dir);
@@ -154,6 +154,7 @@ function setup({ installed = true, skills = {} } = {}) {
     send: async (_ctx, args) => sent.push(args),
     skill: (name) => (skills[name] ? { name, body: skills[name] } : null),
     setInterval: () => null,
+    ...(copy && { copy }),
   });
   ctx.agents = engine;
   const answer = (chatId, text, status = 'done') => {
@@ -431,7 +432,7 @@ test('the loop stops after the last attempt and at "precisa de você"; a run wit
   assert.equal(A.retryAt(agent([{ ...run('schedule'), chatId: null }])), null, 'a start that never happened');
   assert.equal(A.retryAt(agent([{ ...run('schedule'), stopped: true }])), null, 'the person stopped it');
   const stop = engine.runNow({ id }).chatId;
-  answer(stop, '', 'stopped');
+  answer(stop, '', 'cancelled');
   assert.deepEqual([a.runs[0].error, a.retryAt], ['Você parou a execução.', null]);
 });
 
@@ -477,6 +478,27 @@ test('with criteria, an ok goes to an independent read-only check; a failed chec
   answer(third, 'Resumo: ok.\nVeredito: ok');
   const last = store.state.agents[0].runs[0];
   assert.deepEqual([last.status, last.checkChatId], ['ok', undefined]);
+});
+
+test('the check works in a disposable copy with full access; the copy goes when it ends', async () => {
+  const made = [];
+  const copy = (src) => {
+    const c = { src, dir: 'C:/tmp/vesta-judge-x' + made.length, removed: 0, remove: () => c.removed++ };
+    made.push(c);
+    return c;
+  };
+  const { store, engine, sent, answer } = setup({ copy });
+  store.state.projects.push({ id: 'p1', name: 'Loja', path: 'C:/proj/loja' });
+  const id = engine.create({ ...FORM, projectId: 'p1', criteria: 'A loja abre' });
+  const { chatId } = engine.runNow({ id });
+  answer(chatId, 'Resumo: ok.\nVeredito: ok');
+  const run = store.state.agents[0].runs[0];
+  const check = store.chat(run.checkChatId);
+  assert.deepEqual([check.mode, check.workdir, made[0].src], ['edit', 'C:/tmp/vesta-judge-x0', 'C:/proj/loja']);
+  await new Promise((r) => setImmediate(r));
+  assert.match(sent.at(-1).text, /cópia descartável/);
+  answer(check.id, 'Conferência: ok');
+  assert.deepEqual([run.status, made[0].removed], ['ok', 1]);
 });
 
 test('a task without criteria: the agent proposes some, used only on a yes', async () => {

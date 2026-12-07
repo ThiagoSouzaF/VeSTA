@@ -1014,3 +1014,127 @@
 .skill-chips .skill-chip {
   margin-bottom: 0;
 }
+
+/* ---- Sistemas (Skill Systems) ---- */
+.skills-systems .systems-h {
+  margin: 22px 0 8px;
+  color: var(--faint);
+  font: 600 11px var(--skill-mono);
+  letter-spacing: 0.08em;
+}
+.system-import {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.system-import .skills-search {
+  flex: 1;
+  margin: 0;
+}
+.systems-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.system-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.system-card.off {
+  opacity: 0.65;
+}
+.system-card header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.system-card header > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.system-origin {
+  color: var(--faint);
+  font: 11px var(--skill-mono);
+  overflow-wrap: anywhere;
+}
+.system-tags,
+.system-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.system-actions .icon-button {
+  margin-left: auto;
+}
+.system-skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.system-skill-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 12px;
+}
+.system-skill-list li .skill-desc,
+.system-skill-list li small {
+  flex-basis: 100%;
+}
+.system-skill-list li small {
+  color: var(--faint);
+}
+.system-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-bg);
+}
+.system-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.system-preview-head label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--faint);
+  font: 600 10px var(--skill-mono);
+  letter-spacing: 0.06em;
+}
+.system-preview-head input,
+.system-preview-head select {
+  min-width: 220px;
+}
+.system-origin-line {
+  margin: 0;
+}
+.system-trust {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.5;
+}

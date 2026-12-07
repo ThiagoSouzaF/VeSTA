@@ -1,10 +1,10 @@
-// electron/shared/tasks.cjs, quests.cjs, agents.cjs, refine.cjs, skills.cjs, teams.cjs and places.cjs are pure and shared with the renderers (desktop and phone): expose their
+// electron/shared/tasks.cjs, quests.cjs, agents.cjs, refine.cjs, skills.cjs, teams.cjs, places.cjs and systems.cjs are pure and shared with the renderers (desktop and phone): expose their
 // module.exports as the default ES export.
 export const sharedCjs = () => ({
   name: 'vesta-shared-cjs',
   enforce: 'pre',
   transform(code, id) {
-    if (!/electron[\/]shared[\/](tasks|quests|agents|refine|skills|teams|places)\.cjs$/.test(id.split('?')[0]))
+    if (!/electron[\/]shared[\/](tasks|quests|agents|refine|skills|teams|places|systems)\.cjs$/.test(id.split('?')[0]))
       return null;
     return {
       code:

@@ -10,6 +10,7 @@ import { QuestChatBar } from './quests/QuestChatBar';
 import { RefineChatBar } from './refine/RefineChatBar';
 import { FollowBar } from './FollowBar';
 import { TaskDock } from './TaskDock';
+import { SystemBar } from './SystemBar';
 export function ChatPage({
   chat,
   currentProject,
@@ -102,6 +103,7 @@ export function ChatPage({
             />
             <FollowBar chat={chat} entry={follow} call={call} />
             <TaskDock chat={chat} running={running} following={!!follow} call={call} />
+            <SystemBar chat={chat} running={running} call={call} setData={setData} />
           </>
         ) : (
           <Welcome

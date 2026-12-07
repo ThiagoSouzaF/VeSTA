@@ -25,7 +25,17 @@ function findSkills(dir, depth, out = []) {
     return out;
   }
   if (depth <= 0) return out;
-  for (const e of entries) if (e.isDirectory() && !SKIP.has(e.name)) findSkills(path.join(dir, e.name), depth - 1, out);
+  // Installers often link a skill folder in (a symlink, a junction on Windows): followed like a folder.
+  const isDir = (e) => {
+    if (e.isDirectory()) return true;
+    if (!e.isSymbolicLink()) return false;
+    try {
+      return fs.statSync(path.join(dir, e.name)).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  for (const e of entries) if (isDir(e) && !SKIP.has(e.name)) findSkills(path.join(dir, e.name), depth - 1, out);
   return out;
 }
 function head(file) {

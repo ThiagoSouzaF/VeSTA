@@ -8,12 +8,14 @@
 // "Pedido sugerido:", "Critério sugerido:") waits for the person's yes, except the lessons of a run that solved a problem.
 // deps (tests): { send(ctx, args), now(), installed(provider), skill(name) -> { name, body } | null, setInterval,
 //                 clearInterval }
+const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { UserError } = require('../app/errors.cjs');
 const { redact } = require('../memory/redact.cjs');
 const A = require('../shared/agents.cjs');
 const R = require('../shared/refine.cjs');
 const { clock } = require('../util/clock.cjs');
+const { makeCopy } = require('../util/judge-copy.cjs');
 
 const TICK_MS = 30000;
 
@@ -22,6 +24,17 @@ function createAgentEngine(ctx, deps = {}) {
   const send = deps.send || ((...a) => require('../chat/send.cjs').send(...a));
   const now = deps.now || Date.now;
   const installed = deps.installed || ((p) => !!ctx.integrations?.[p]?.installed);
+  // The disposable copy the check works in (deps.copy in tests) and the folder of an agent without a project.
+  const copyOf = deps.copy || makeCopy;
+  const workspace = deps.workspace || (() => ctx.app && path.join(ctx.app.getPath('userData'), 'workspace'));
+  const copies = new Map(); // runId -> copy of the check still running
+  const dropCopy = (run) => {
+    const c = copies.get(run.id);
+    copies.delete(run.id);
+    try {
+      c?.remove();
+    } catch {}
+  };
   // The agent's own skills, whole; one removed or turned off in the library is left out.
   const skill = deps.skill || ((name) => ctx.skills?.inline(name) || null);
   const agents = () => (store.state.agents ||= []);
@@ -240,6 +253,7 @@ function createAgentEngine(ctx, deps = {}) {
     const a = agents().find((x) => x.id === agentId);
     const run = a?.runs?.find((r) => r.id === runId);
     if (!run || run.status !== 'running') return;
+    dropCopy(run);
     if (summary) learn(a, summary, runId, 'run');
     delete run.phase;
     Object.assign(run, {
@@ -264,13 +278,21 @@ function createAgentEngine(ctx, deps = {}) {
       .catch((e) => finish(a.id, run.id, 'error', '', e.message));
   }
   // The independent check: a fresh chat (no memory of the work), read-only, the lighter model; hidden like the run's.
+  // The check works in a disposable copy of the agent's folder with full access, so it can run and open what the
+  // person would; when the copy cannot be made (too big, no folder) it only reads the real one.
   function startCheck(a, run, answer) {
     const project = a.projectId ? store.state.projects.find((p) => p.id === a.projectId) : null;
+    let copy = null;
+    try {
+      const src = project?.path || workspace();
+      if (src) copy = copyOf(src);
+    } catch {}
+    if (copy) copies.set(run.id, copy);
     const chat = store.addChat({
       provider: a.provider,
       model: A.checkModel(a),
       projectId: project ? project.id : null,
-      mode: 'read',
+      mode: copy ? 'edit' : 'read',
       memory: a.memory,
     });
     Object.assign(chat, {
@@ -278,11 +300,17 @@ function createAgentEngine(ctx, deps = {}) {
       agentId: a.id,
       agentCheck: run.id,
       skills: false,
+      ...(copy && { workdir: copy.dir }),
     });
     Object.assign(run, { phase: 'check', checkChatId: chat.id });
     commit();
     Promise.resolve()
-      .then(() => send(ctx, { chatId: chat.id, text: A.checkPrompt(a, answer, { projectName: project?.name || '' }) }))
+      .then(() =>
+        send(ctx, {
+          chatId: chat.id,
+          text: A.checkPrompt(a, answer, { projectName: project?.name || '', copy: !!copy }),
+        })
+      )
       // No check possible: the agent's ok stands, marked as not checked.
       .catch(() => finish(a.id, run.id, 'ok', answer, '', { verdict: 'ok', check: 'unsure' }));
   }
@@ -291,6 +319,7 @@ function createAgentEngine(ctx, deps = {}) {
     if (!run) return;
     const work = store.state.chats.find((c) => c.id === run.chatId);
     const answer = [...(work?.messages || [])].reverse().find((m) => m.role === 'assistant')?.text || '';
+    dropCopy(run);
     const c = status === 'done' && reply?.text ? A.checkOf(reply.text) : { result: 'unsure', note: '' };
     if (c.result !== 'failed') return finish(a.id, run.id, 'ok', answer, '', { verdict: 'ok', check: c.result });
     run.check = 'failed';
@@ -326,7 +355,7 @@ function createAgentEngine(ctx, deps = {}) {
         return startCheck(a, run, reply.text);
       }
       finish(a.id, run.id, o.status, reply.text, o.error, { verdict: o.verdict });
-    } else if (status === 'stopped')
+    } else if (status === 'cancelled' || status === 'stopped')
       // Stopped by the person: not tried again by itself.
       finish(a.id, run.id, 'error', reply?.text || '', 'Você parou a execução.', { stopped: true });
     else finish(a.id, run.id, 'error', reply?.text || '', reply?.error || 'A execução foi interrompida.');

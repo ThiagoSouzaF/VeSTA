@@ -220,3 +220,83 @@
     box-shadow: 0 0 0 2px transparent;
   }
 }
+
+/* A Skill System on in the chat (SystemBar.jsx): its stage, the budget spent, stop and turn off. */
+.system-bar {
+  width: calc(100% - 64px);
+  max-width: 786px;
+  margin: 6px auto 0;
+  padding: 6px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 8px;
+  background: var(--side);
+  box-sizing: border-box;
+}
+.system-bar > svg {
+  color: var(--accent);
+}
+.system-bar .system-stage {
+  color: var(--text);
+}
+.system-bar .system-spent {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.system-bar.over {
+  border-color: color-mix(in srgb, var(--red, #d9534f) 55%, transparent);
+}
+.system-bar .system-over {
+  color: var(--red, #d9534f);
+}
+.system-bar-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 6px;
+}
+.system-bar-actions button {
+  font-size: 11px;
+  padding: 3px 9px;
+}
+.mode-chip.system-on {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.system-budget {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 11px;
+}
+.system-budget label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+.system-budget input {
+  font: inherit;
+  padding: 4px 6px;
+}
+.system-budget small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+.system-budget .primary-button {
+  grid-column: 1 / -1;
+}
+.composer .mode-chip,
+.composer .model-chip {
+  white-space: nowrap;
+}
+.system-picker .mode-chip {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

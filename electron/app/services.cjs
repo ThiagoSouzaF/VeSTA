@@ -15,6 +15,7 @@ const { createAutoRefiner } = require('../refine/auto.cjs');
 const { createTrials } = require('../refine/trial.cjs');
 const { createSkills } = require('../skills/engine.cjs');
 const { seedBundled } = require('../skills/bundled.cjs');
+const { createSystems } = require('../systems/engine.cjs');
 const { createAgentEngine } = require('../agents/engine.cjs');
 const { createTeamEngine } = require('../teams/engine.cjs');
 const { createPlaces } = require('../places/engine.cjs');
@@ -76,8 +77,19 @@ async function openServices(ctx, { electron, bus, methods }) {
   } catch (e) {
     console.error('Skills do VeSTA não instaladas:', e.message);
   }
+  // Skill Systems: skills that work together (<userData>/systems), found in the AIs or imported whole.
+  ctx.systems = createSystems(ctx, {
+    root: path.join(dataDir, 'systems'),
+    deps: { gh: (args) => run('gh', args, { timeout: 30000 }) },
+  });
+  // The systems VeSTA ships (100x) and the commands their programs need; a failure never blocks start.
+  ctx.systems.seed();
   ctx.skillsMcp = createSkillsMcp(ctx, { skills: () => ctx.skills });
   bus.subscribe((event) => event.type === 'chat-done' && ctx.skills.onChatDone(event));
+  // Disposable copies a judge left behind when the app closed mid-way (util/judge-copy.cjs).
+  try {
+    require('../util/judge-copy.cjs').removeStale();
+  } catch {}
   // Agent Mode: the clock wakes agents on their schedule; a time missed while VeSTA was closed runs once now.
   ctx.agents = createAgentEngine(ctx);
   ctx.agents.startClock();

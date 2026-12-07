@@ -1,0 +1,17 @@
+{
+  "id": "100x",
+  "version": 1,
+  "name": "100x Engineer",
+  "description": "Do pedido ao protótipo revisado: planeja, constrói, faz polimento, confere com propriedades e passa por um juiz de outro modelo antes de entregar, com relatório e capturas.",
+  "entry": "100x",
+  "adapter": "100x",
+  "tools": true,
+  "origin": {
+    "kind": "vesta",
+    "label": "DeadInternetStudios/100x-engineer-skill",
+    "url": "https://github.com/DeadInternetStudios/100x-engineer-skill",
+    "repo": "DeadInternetStudios/100x-engineer-skill",
+    "commit": "c14a9a6d9400f3e09e4595332f3e416475c60837",
+    "license": "MIT"
+  }
+}

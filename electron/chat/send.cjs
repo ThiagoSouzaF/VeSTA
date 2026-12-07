@@ -11,6 +11,7 @@ const tasks = require('../shared/tasks.cjs');
 const A = require('../attachments/rules.cjs');
 const follow = require('./follow.cjs');
 const turnContext = require('./turn-context.cjs');
+const SY = require('../shared/systems.cjs');
 
 const newAssistant = (chat, extra = {}) => ({
   id: randomUUID(),
@@ -40,6 +41,14 @@ async function send(ctx, { chatId, text, attachments: ids, brief }) {
   ids = (Array.isArray(ids) ? ids : []).map((a) => String(a?.id ?? a));
   if (!text && !ids.length) throw new UserError('Digite uma mensagem');
   if (jobs.has(chatId)) throw new UserError('Este chat já está respondendo');
+  // A Skill System on: its budget runs from the first turn; once over, the chat waits for a new budget or for it off.
+  const sysOn = ctx.systems?.active(chat) ? chat.system : null;
+  if (sysOn) {
+    const why = SY.over(sysOn);
+    if (why) throw new UserError(SY.OVER_TEXT[why] + ' Aumente o orçamento ou desligue o sistema.');
+    sysOn.startedAt ||= Date.now();
+    delete sysOn.over;
+  }
   // A process that is following this chat takes the message itself: same session, same background tasks.
   let resume = ctx.follows?.get(chatId) || null;
   if (resume && !(resume.run?.following && resume.run.following())) {
@@ -150,6 +159,11 @@ async function send(ctx, { chatId, text, attachments: ids, brief }) {
     if (event.type === 'cost') {
       usage.recordCost(store.state.usage, event, Date.now(), { turn: !a.usage });
       a.usage = usage.addTokens(a.usage, event);
+      // The system's budget counts the new tokens (the cache the AI rereads is left out).
+      if (sysOn) {
+        sysOn.tokens = (sysOn.tokens || 0) + (Number(event.inputTokens) || 0) + (Number(event.outputTokens) || 0);
+        if (SY.over(sysOn) === 'tokens') budgetStop('tokens');
+      }
     }
     if (event.type === 'provider-error') session.providerError = event.message;
     if (event.type === 'memory-write') noteProfileWrite(event);
@@ -159,11 +173,18 @@ async function send(ctx, { chatId, text, attachments: ids, brief }) {
     }
   };
 
+  // The budget ran out mid-turn: the answer stops here, the chat says why.
+  function budgetStop(why) {
+    if (task.cancelled || !jobs.has(chatId)) return;
+    sysOn.over = why;
+    ctx.stopChat(chatId);
+  }
   // ---- End of a turn ----------------------------------------------------------------------------------------------
   // The state change is synchronous (so a turn the CLI starts right after cannot land on the old message); the memory
   // bookkeeping that follows is awaited only by the returned promise.
   function conclude({ code = 0, stderr = '', error = null, following: wantFollow = false } = {}) {
     const a = task.assistant;
+    clearTimeout(task.budgetTimer);
     const auto = !!a.auto;
     let following = false;
     try {
@@ -290,11 +311,14 @@ async function send(ctx, { chatId, text, attachments: ids, brief }) {
       const intro = turnContext.preamble(ctx, chat, { servers, context, assistant });
       const { prompt, cleanup } = turnContext.promptFor(chat, { text: asked, atts, intro, cwd });
       session.cleanup = cleanup;
-      const attachDir = ctx.attachments?.dirOf(chatId) || null;
+      const system = ctx.systems?.active(chat);
+      const attachDir = [ctx.attachments?.dirOf(chatId), system && ctx.systems.lib.dir(system.id)].filter(Boolean);
       const spec = providers.command(chat, exe, servers.endpoint, { attachDir, extra: servers.extra });
       // VeSTA is the producer of this conversation's memory events: the agent's own hooks (if any) stay out of it.
       const env = childEnv({ ...spec.env, ...authEnv(chat.provider), AI_MEMORY_CAPTURE_OWNER: PRODUCER });
       delete env.ELECTRON_RUN_AS_NODE;
+      // A Skill System VeSTA ships: its commands on PATH, its settings and the judge it calls (systems/runtime.cjs).
+      if (system) ctx.systems.chatEnv(chat, env);
       session.parse = providers.parser(chat.provider, route);
       // Permission requests (the agent's and its subagents') wait for the user's answer in the chat.
       const run = drivers.start(chat.provider, spec, {
@@ -323,6 +347,8 @@ async function send(ctx, { chatId, text, attachments: ids, brief }) {
         },
       });
       session.run = task.run = run;
+      if (sysOn && Number.isFinite(SY.msLeft(sysOn)))
+        task.budgetTimer = setTimeout(() => budgetStop('minutes'), SY.msLeft(sysOn));
       if (task.cancelled) run.stop();
       run.done.then(onExit);
     } catch (e) {

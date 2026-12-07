@@ -6,11 +6,12 @@ import { Chapter } from '../Chapter';
 import { budget, fmt } from '../../lib/skills';
 import { SkillLibrary } from './SkillLibrary';
 import { NativeSkills } from './NativeSkills';
+import { SkillSystems } from './SkillSystems';
 import { AddSkill } from './AddSkill';
 import { TabInk } from '../TabInk';
 import { RefineAuto } from '../refine/RefineAuto';
 
-export function SkillsPage({ data, call, setData, notify, integrations, onTry, onOpenRefine }) {
+export function SkillsPage({ data, call, setData, notify, integrations, onTry, onOpenRefine, onUseSystem }) {
   const skills = data.skills || { list: [], drafts: [] };
   // An import still waiting for review opens the Adicionar tab first.
   const [tab, setTab] = useState(() => (skills.drafts.length ? 'add' : 'lib'));
@@ -30,6 +31,7 @@ export function SkillsPage({ data, call, setData, notify, integrations, onTry, o
   };
   const TABS = [
     ['lib', 'No VeSTA', skills.list.length],
+    ['systems', 'Sistemas', (data.systems || []).length],
     ['native', 'Na sua IA', nativeCount],
     ['add', 'Adicionar', skills.drafts.length || null],
   ];
@@ -84,6 +86,9 @@ export function SkillsPage({ data, call, setData, notify, integrations, onTry, o
           onAdd={startAdd}
           onTry={onTry}
         />
+      )}
+      {tab === 'systems' && (
+        <SkillSystems data={data} call={call} setData={setData} notify={notify} onUse={onUseSystem} />
       )}
       {tab === 'native' && <NativeSkills call={call} onBring={(dir) => startAdd({ kind: 'native', dir })} />}
       {tab === 'add' && (

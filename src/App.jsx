@@ -441,6 +441,20 @@ export function App() {
         setPage('chat');
         requestAnimationFrame(() => textarea.current?.focus());
       },
+      // "Usar num chat": a new conversation with the system on and the default budget; the goal goes in the composer.
+      onUseSystem: async (id) => {
+        try {
+          const c = await createChat({
+            provider,
+            projectId: projectId || null,
+            model: provider === 'opencode' ? 'drael/drael-v1' : '',
+            mode: 'edit',
+            memory: true,
+          });
+          replaceData((await call('systemsUse', { chatId: c.id, id })).state);
+          requestAnimationFrame(() => textarea.current?.focus());
+        } catch {}
+      },
     },
     agents: {
       data,

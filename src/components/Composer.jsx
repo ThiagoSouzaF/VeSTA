@@ -11,6 +11,7 @@ import { useRef, useState } from 'react';
 import ClickSpark from './bits/ClickSpark';
 import { completeSlash, slashMatches } from '../lib/skills';
 import { SlashMenu } from './SlashMenu';
+import { SystemPicker } from './SystemBar';
 export function Composer({
   running,
   textarea,
@@ -188,6 +189,14 @@ export function Composer({
                 }
               />
             )}
+            <SystemPicker
+              chat={chat}
+              systems={data.systems}
+              disabled={running}
+              call={call}
+              setData={setData}
+              notify={notify}
+            />
             <span className="composer-divider" />
             <span className="composer-project">
               <Folder size={13} />

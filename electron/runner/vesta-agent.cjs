@@ -23,6 +23,7 @@ const near = (file, inApp) =>
   require(fs.existsSync(path.join(__dirname, file)) ? path.join(__dirname, file) : path.join(__dirname, inApp));
 const A = near('agents.cjs', '../shared/agents.cjs');
 const { childEnv, CODEX_PRIVATE_ARGS } = near('privacy.cjs', '../app/privacy.cjs');
+const { makeCopy } = near('judge-copy.cjs', '../util/judge-copy.cjs');
 const { createScheduler } = require('./scheduler.cjs');
 
 const FORMAT = 1;
@@ -473,8 +474,21 @@ function createRunner({ home = defaultHome(), scheduler = null, now = Date.now }
           continue;
         }
         if (o.status !== 'ok' || !a.criteria?.length || a.check === false) break;
-        const reader = { ...a, mode: 'read', model: A.checkModel(a) };
-        const k = await ask(reader, ai, A.checkPrompt(a, r.text, a), opts);
+        // In a disposable copy with full access when it can be made; else reading the real folder.
+        let copy = null;
+        try {
+          copy = makeCopy(cwd);
+        } catch {}
+        const reader = { ...a, mode: copy ? 'edit' : 'read', model: A.checkModel(a) };
+        let k;
+        try {
+          k = await ask(reader, ai, A.checkPrompt(a, r.text, { projectName: a.projectName, copy: !!copy }), {
+            ...opts,
+            cwd: copy ? copy.dir : cwd,
+          });
+        } finally {
+          copy?.remove();
+        }
         r.usage = plus(r.usage, k.usage);
         const c = A.checkOf(String(k.text || ''));
         check = c.result;
@@ -714,5 +728,5 @@ async function main(argv, { out = (s) => process.stdout.write(s + '\n') } = {}) 
   }
 }
 
-module.exports = { createRunner, main, defaultHome, slugOf, packageHash, aiCommand, FORMAT };
+module.exports = { createRunner, main, defaultHome, slugOf, packageHash, aiCommand, ask, FORMAT };
 if (require.main === module) main(process.argv.slice(2)).then((code) => (process.exitCode = code));

@@ -16,7 +16,9 @@ const codexEffort = (e) => (e === 'max' ? 'xhigh' : e);
 // How each CLI is launched. Claude speaks stream-json both ways (its permission requests arrive on stdout and are
 // answered on stdin); Codex runs its app-server (JSON-RPC with approval requests); OpenCode runs its HTTP server.
 // `endpoint` = AI Memory; `extra` = more MCP servers (entries, see questServer), e.g. the quest chat's own.
+// attachDir: one folder or a list (the chat's attachments, the Skill System it has on) read outside the project.
 function command(chat, exe, endpoint, { attachDir = null, extra = [] } = {}) {
+  const dirs = [].concat(attachDir || []).filter((d) => fs.existsSync(d));
   const servers = [memoryServer(endpoint), ...extra].filter(Boolean);
   if (chat.provider === 'drael') return drael.command(chat, exe, servers);
   const mode = modeOf(chat),
@@ -63,7 +65,7 @@ function command(chat, exe, endpoint, { attachDir = null, extra = [] } = {}) {
         ...permission,
         ...mem.args,
         // The chat's attachments live outside the project folder: let Claude read them without asking.
-        ...(attachDir && fs.existsSync(attachDir) ? ['--add-dir', attachDir] : []),
+        ...dirs.flatMap((d) => ['--add-dir', d]),
         ...(chat.model ? ['--model', chat.model] : []),
         ...(effortOf(chat) ? ['--effort', effortOf(chat)] : []),
         ...(chat.sessionId ? ['--resume', chat.sessionId] : []),
@@ -78,8 +80,11 @@ function command(chat, exe, endpoint, { attachDir = null, extra = [] } = {}) {
         ? { edit: 'ask', bash: 'ask', webfetch: 'ask', external_directory: 'ask', question: 'deny' }
         : { edit: 'allow', bash: 'allow', webfetch: 'allow', question: 'deny' };
   // The chat's attachments live outside the project: the agent may read exactly that folder without asking.
-  if (attachDir && fs.existsSync(attachDir))
-    permission.external_directory = { '*': 'ask', [attachDir.replaceAll('\\', '/') + '/*']: 'allow' };
+  if (dirs.length)
+    permission.external_directory = {
+      '*': 'ask',
+      ...Object.fromEntries(dirs.map((d) => [d.replaceAll('\\', '/') + '/*', 'allow'])),
+    };
   const slash = chat.model ? chat.model.indexOf('/') : -1;
   return {
     exe,

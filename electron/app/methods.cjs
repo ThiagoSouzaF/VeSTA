@@ -10,6 +10,7 @@ const { projectMethods } = require('./project-methods.cjs');
 const { settingsMethods, clampFontScale } = require('./settings-methods.cjs');
 const { systemMethods } = require('./system-methods.cjs');
 const { skillMethods } = require('../skills/methods.cjs');
+const { skillSystemMethods } = require('../systems/methods.cjs');
 const { agentMethods } = require('../agents/methods.cjs');
 const { refineMethods } = require('../refine/methods.cjs');
 const { teamMethods } = require('../teams/methods.cjs');
@@ -36,6 +37,7 @@ function createMethods(ctx) {
     ...memoryMethods(ctx),
     ...systemMethods(ctx),
     ...skillMethods(ctx),
+    ...skillSystemMethods(ctx),
     ...agentMethods(ctx),
     ...refineMethods(ctx),
     ...teamMethods(ctx),
