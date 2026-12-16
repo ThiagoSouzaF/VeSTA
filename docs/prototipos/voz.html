@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="ink">
+<head>
+<meta charset="utf-8" />
+<title>VeSTA · protótipo da Voz no compositor</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-grotesk/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-grotesk/600.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-mono/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-mono/700.css" />
+<style>
+/* Protótipo estático: só HTML/CSS/JS, nada do app. Visual "Tinta Mangá", com o tema Papel para comparar. */
+:root {
+  --bg: #000; --side: #0a0a0c; --surface: #121214; --hover: #18181b;
+  --border: #27272a; --line: #52525b;
+  --text: #e4e4e7; --muted: #a1a1aa; --faint: #8b8b94;
+  --ink: #fff; --on-ink: #000; --danger: #f87171;
+  --body: 'Space Grotesk', 'Segoe UI', sans-serif; --mono: 'Space Mono', Consolas, monospace;
+  --chamfer-sm: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  color-scheme: dark;
+}
+:root[data-theme='paper'] {
+  --bg: #f3f0e8; --side: #ebe7dc; --surface: #fbfaf6; --hover: #e4dfd2;
+  --border: #cfc9ba; --line: #8a8475;
+  --text: #17150f; --muted: #57524a; --faint: #6b665b;
+  --ink: #111; --on-ink: #fbfaf6; --danger: #b42318;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--body); padding-bottom: 40px; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.proto { display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px dashed var(--line); background: var(--side); flex-wrap: wrap; }
+.proto b { font: 700 11px var(--mono); letter-spacing: .12em; background: var(--ink); color: var(--on-ink); padding: 2px 6px; margin-right: 8px; }
+.proto button { font: 12px var(--mono); padding: 5px 10px; border: 1px solid var(--border); color: var(--muted); }
+.proto button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.stage { max-width: 780px; margin: 40px auto 0; padding: 0 28px; position: relative; }
+.note { color: var(--faint); font-size: 12px; margin-bottom: 14px; min-height: 36px; }
+.composer { border: 1px solid var(--line); background: var(--surface); clip-path: var(--chamfer-sm); padding: 12px 14px 10px; position: relative; }
+.composer textarea { width: 100%; background: none; border: 0; outline: 0; resize: none; height: 54px; }
+.row { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 11px; }
+.ib { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 6px; color: var(--muted); }
+.ib:hover { background: var(--hover); border-color: var(--border); color: var(--text); }
+.ib svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+.mic.rec { color: var(--danger); border-color: var(--danger); animation: pulse 1.2s infinite; }
+.mic.busy { color: var(--faint); }
+.mic.err { color: var(--danger); }
+@keyframes pulse { 50% { background: color-mix(in srgb, var(--danger) 18%, transparent); } }
+.meter { display: flex; align-items: flex-end; gap: 2px; height: 16px; }
+.meter i { width: 3px; background: var(--danger); display: block; }
+.grow { flex: 1; }
+.send { width: 32px; height: 30px; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; border-radius: 7px; }
+.pop { position: absolute; left: 12px; bottom: 52px; width: 330px; background: var(--surface); border: 1px solid var(--line); padding: 12px; font-size: 12px; z-index: 2; clip-path: var(--chamfer-sm); }
+.pop strong { display: block; margin-bottom: 4px; }
+.pop p { color: var(--muted); margin-bottom: 10px; line-height: 1.6; }
+.pop .opt { display: block; width: 100%; text-align: left; padding: 7px 8px; border: 1px solid var(--border); margin-bottom: 6px; }
+.pop .opt.on { border-color: var(--ink); }
+.pop .go { background: var(--ink); color: var(--on-ink); padding: 7px 12px; width: 100%; }
+.bar { height: 4px; background: var(--border); margin: 8px 0; } .bar i { display: block; height: 100%; width: 42%; background: var(--ink); }
+.menu button { display: block; width: 100%; text-align: left; padding: 7px 8px; }
+.menu button:hover { background: var(--hover); }
+.toast { margin-top: 14px; font: 12px var(--mono); border: 1px solid var(--line); padding: 8px 10px; display: inline-block; background: var(--surface); }
+</style>
+</head>
+<body>
+<div class="proto" id="tabs"><b>PROTÓTIPO</b></div>
+<div class="stage">
+  <div class="note" id="note"></div>
+  <div class="composer">
+    <textarea aria-label="Mensagem" id="ta"></textarea>
+    <div class="row">
+      <button class="ib" title="Anexar"><svg viewBox="0 0 24 24"><path d="M21 12l-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8"/></svg></button>
+      <button class="ib mic" id="mic" title="Gravar voz"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <span id="live"></span>
+      <span class="grow"></span>
+      <button class="send" aria-label="Enviar">↑</button>
+    </div>
+    <div class="pop" id="pop" hidden></div>
+  </div>
+  <div id="toast"></div>
+</div>
+<script>
+const S = {
+  ocioso: ['Ocioso: o microfone fica ao lado do clipe. Clique para gravar. Clique direito (ou o menu) abre "Voz nativa no terminal" só para Claude e Codex.', {}],
+  convite: ['Sem o motor local instalado, o primeiro clique abre este convite em vez de gravar. Nada é baixado sem o clique em "Baixar".', { pop: 'invite' }],
+  baixando: ['Baixando sob pedido, com progresso. O mesmo bloco aparece em Preferências > Voz.', { pop: 'progress' }],
+  gravando: ['Gravando: tempo, nível do áudio e limite de 2 min. Clique de novo para parar e transcrever; Esc cancela.', { mic: 'rec', live: 'rec' }],
+  transcrevendo: ['Transcrevendo (local, no seu PC). O texto entra no cursor, sem enviar.', { mic: 'busy', live: 'busy' }],
+  pronto: ['Pronto: o texto foi inserido onde estava o cursor. Nada foi enviado.', { text: 'Corrige o teste da página de login e roda de novo' }],
+  erro: ['Erro: o microfone some do caminho ou a transcrição falha; a mensagem aparece no botão e num aviso.', { mic: 'err', live: 'err' }],
+  nativa: ['Menu da voz nativa (só Claude e Codex, com conversa aberta). Abre o terminal e avisa num aviso.', { pop: 'menu', toast: 'No terminal, digite /voice (ditado)' }],
+};
+const $ = (id) => document.getElementById(id);
+function show(k) {
+  const [note, o] = S[k];
+  $('note').textContent = note;
+  $('mic').className = 'ib mic ' + (o.mic || '');
+  $('live').innerHTML = o.live === 'rec'
+    ? '<span class="meter">' + [6,12,9,15,7].map((h) => '<i style="height:' + h + 'px"></i>').join('') + '</span> <span class="mono" style="font-family:var(--mono)">0:07 / 2:00</span> · Esc cancela'
+    : o.live === 'busy' ? 'Transcrevendo…' : o.live === 'err' ? '<span style="color:var(--danger)">Não consegui acessar o microfone</span>' : '';
+  $('ta').value = o.text || '';
+  const pop = $('pop');
+  pop.hidden = !o.pop;
+  pop.className = 'pop' + (o.pop === 'menu' ? ' menu' : '');
+  pop.innerHTML = o.pop === 'invite'
+    ? '<strong>Ditar com a sua voz</strong><p>A transcrição roda no seu PC (whisper.cpp). Baixa o motor (~9 MB) e um modelo.</p><button class="opt on">Base · ~150 MB (rápido)</button><button class="opt">Small · ~480 MB (melhor em português)</button><button class="go">Baixar e instalar</button>'
+    : o.pop === 'progress' ? '<strong>Baixando o modelo…</strong><div class="bar"><i></i></div><p>42% · 63 de 150 MB</p>'
+    : o.pop === 'menu' ? '<button>Voz nativa no terminal (Claude: ditado com /voice)</button>' : '';
+  $('toast').innerHTML = o.toast ? '<span class="toast">' + o.toast + '</span>' : '';
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+}
+for (const k of Object.keys(S)) { const b = document.createElement('button'); b.textContent = k; b.dataset.k = k; b.onclick = () => show(k); $('tabs').append(b); }
+const t = document.createElement('button'); t.textContent = 'Papel/Tinta'; t.onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'ink' ? 'paper' : 'ink'; }; $('tabs').append(t);
+show('ocioso');
+</script>
+</body>
+</html>

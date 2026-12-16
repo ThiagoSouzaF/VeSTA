@@ -1,11 +1,16 @@
 // The team's desk: a card per agent (and one for the person), wires between who talks to whom, and every real message
 // of the team running along its wire. Cards are dragged (the place is saved when let go); clicking one shows only its
 // conversations. The animation is imperative (refs, requestAnimationFrame): a re-render never restarts a message.
+// With a generated look (TeamArt) each agent is a sprite over a scenery and the wires meet the sprites' anchors; the
+// texts (name, role, state, messages, buttons) are still the team's own, on a small plate under the sprite. An agent
+// without a sprite, or whose sprite does not load, keeps the classic card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { ProviderIcon } from '../ProviderIcon';
 import { fmtTokens } from '../../lib/tokens';
 import { modelLabel } from '../../lib/format';
+import { SpriteImgs, artVars, useTeamArt } from './TeamArt';
+import { TALK_MS, anchorPoint, spriteSize, spriteState } from '../../lib/teamVisual';
 import {
   HUMAN,
   KIND_LABELS,
@@ -46,6 +51,23 @@ function shape(kind, g) {
 }
 
 export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, ahead, onMerge }) {
+  const { visual: art, warn } = useTeamArt(team);
+  // Pieces of the art that did not load: 'bg' or an agent id (reset with each new art).
+  const [broken, setBroken] = useState({});
+  useEffect(() => setBroken({}), [art]);
+  const breaks = (id) => () => setBroken((b) => (b[id] ? b : { ...b, [id]: true }));
+  // Who is "talking" right now (a packet left or reached it): the sprite shows its talking state for a moment.
+  const [talk, setTalk] = useState({});
+  const talkTimers = useRef({});
+  const artOn = useRef(false);
+  artOn.current = !!art;
+  useEffect(() => () => Object.values(talkTimers.current).forEach(clearTimeout), []);
+  function speak(id) {
+    if (!id || !artOn.current) return;
+    setTalk((t) => ({ ...t, [id]: true }));
+    clearTimeout(talkTimers.current[id]);
+    talkTimers.current[id] = setTimeout(() => setTalk((t) => ({ ...t, [id]: false })), TALK_MS);
+  }
   const stage = useRef(null);
   const svg = useRef(null);
   const cards = useRef({});
@@ -72,6 +94,17 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
     return () => ro.disconnect();
   }, []);
   const center = (id) => [(pos[id]?.x ?? 0.5) * size.w, (pos[id]?.y ?? 0.5) * size.h];
+  const S = spriteSize(size.h);
+  const sprite = (id) => (art?.agents[id] && !broken[id] ? art.agents[id] : null);
+  // A sprite never leaves the desk (room above for its bubble, below for its plate); the classic card sits where saved.
+  const placed = (id) => {
+    const [x, y] = center(id);
+    if (!sprite(id)) return [x, y];
+    const half = S / 2;
+    return [Math.min(size.w - half - 8, Math.max(half + 8, x)), Math.min(size.h - half - 70, Math.max(half + 34, y))];
+  };
+  // Where a wire meets an agent: the sprite's anchor, or the middle of the classic card.
+  const wirePoint = (id) => (sprite(id) ? anchorPoint(placed(id), sprite(id).anchor, S) : center(id));
   const pairs = wiresOf(team);
 
   // ---- messages on the wires --------------------------------------------------------------------------------------
@@ -91,6 +124,7 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
     }, 1800);
   }
   function arrive(msg) {
+    speak(msg.to);
     const card = cards.current[msg.to];
     if (!card) return;
     card.classList.remove('got');
@@ -108,6 +142,7 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
     const w = wires.current[wireKey(msg.from, msg.to)];
     if (!w?.base || !svg.current) return arrive(msg);
     heat(w, msg.from);
+    speak(msg.from);
     if (w.tag) w.tag.textContent = msg.kind === 'ask' || msg.kind === 'answer' ? 'conversando' : KIND_LABELS[msg.kind];
     const back = w.a !== msg.from;
     // Hidden until the first frame puts it on the wire (else it flashes in the corner of the desk).
@@ -168,8 +203,7 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
     const r = stage.current.getBoundingClientRect();
     const sx = e.clientX,
       sy = e.clientY;
-    const ox = (pos[id]?.x ?? 0.5) * r.width,
-      oy = (pos[id]?.y ?? 0.5) * r.height;
+    const [ox, oy] = placed(id);
     let moved = false;
     let last = pos;
     card.setPointerCapture?.(e.pointerId);
@@ -199,16 +233,62 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
   const near = (id) =>
     !focus || id === focus || pairs.some(([a, b]) => (a === focus && b === id) || (b === focus && a === id));
   const asks = openAsks(team);
-  const style = (id) => ({ left: center(id)[0] + 'px', top: center(id)[1] + 'px' });
+  const style = (id) => ({ left: placed(id)[0] + 'px', top: placed(id)[1] + 'px' });
+  const youState = asks.length ? 'waiting' : 'idle';
+  // What the person's card (or plate) says: state and the first ask waiting for a yes.
+  const youBody = (
+    <>
+      <div className="team-state">
+        <span className="dot" />
+        {asks.length ? 'Esperando você' + (asks.length > 1 ? ' (' + asks.length + ')' : '') : 'Nada esperando'}
+      </div>
+      {asks.length > 0 && (
+        <div className="team-ask">
+          <p>
+            <b>{team.members.find((m) => m.id === asks[0].from)?.name || 'Um agent'}:</b> {asks[0].text}
+          </p>
+          <button
+            className="ink"
+            data-action="see-waiting"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onTalk(HUMAN)}
+          >
+            Ver e responder{asks.length > 1 ? ' (' + asks.length + ')' : ''}
+          </button>
+        </div>
+      )}
+    </>
+  );
 
   return (
-    <section className="team-stage" ref={stage} aria-label="Mesa da equipe">
+    <section
+      className={'team-stage' + (art ? ' art' : '')}
+      data-art={art ? 'on' : 'off'}
+      ref={stage}
+      aria-label="Mesa da equipe"
+      style={art ? artVars(art.palette) : undefined}
+    >
+      {art && !broken.bg && (
+        <img
+          className="team-art-bg"
+          data-art="bg"
+          alt=""
+          draggable={false}
+          src={art.background}
+          onError={breaks('bg')}
+        />
+      )}
       <span className="team-stage-label">// MESA · OS FIOS SÃO QUEM CONVERSA COM QUEM</span>
+      {warn && (
+        <p className="team-art-warn" role="status" data-art="warn">
+          {warn}
+        </p>
+      )}
       <svg className="team-wires" ref={svg} aria-hidden="true">
         {size.w > 0 &&
           pairs.map(([a, b]) => {
             const key = wireKey(a, b);
-            const d = curve(center(a), center(b));
+            const d = curve(wirePoint(a), wirePoint(b));
             return (
               <g
                 key={key}
@@ -254,44 +334,44 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
         </span>
       </div>
 
-      <article
-        className={'team-card you' + (focus === HUMAN ? ' sel' : '') + (near(HUMAN) ? '' : ' dim')}
-        data-agent={HUMAN}
-        data-state={asks.length ? 'waiting' : 'idle'}
-        ref={(el) => (cards.current[HUMAN] = el)}
-        style={style(HUMAN)}
-        onPointerDown={(e) => drag(e, HUMAN)}
-      >
-        <Bubble />
-        <div className="team-card-head">
-          <span className="team-ai you" aria-hidden="true" />
-          <div>
-            <div className="team-card-name">Você</div>
-            <div className="team-card-role">aprova e decide</div>
+      {sprite(HUMAN) ? (
+        <article
+          className={'team-sprite you' + (focus === HUMAN ? ' sel' : '') + (near(HUMAN) ? '' : ' dim')}
+          data-agent={HUMAN}
+          data-state={youState}
+          data-sprite={spriteState(youState, talk[HUMAN])}
+          ref={(el) => (cards.current[HUMAN] = el)}
+          style={{ ...style(HUMAN), width: S, height: S }}
+          onPointerDown={(e) => drag(e, HUMAN)}
+        >
+          <Bubble />
+          <SpriteImgs urls={sprite(HUMAN).urls} onBroken={breaks(HUMAN)} />
+          <div className="team-plate">
+            <div className="team-plate-name">Você</div>
+            <div className="team-plate-role">aprova e decide</div>
+            {youBody}
           </div>
-        </div>
-        <div className="team-card-body">
-          <div className="team-state">
-            <span className="dot" />
-            {asks.length ? 'Esperando você' + (asks.length > 1 ? ' (' + asks.length + ')' : '') : 'Nada esperando'}
-          </div>
-          {asks.length > 0 && (
-            <div className="team-ask">
-              <p>
-                <b>{team.members.find((m) => m.id === asks[0].from)?.name || 'Um agent'}:</b> {asks[0].text}
-              </p>
-              <button
-                className="ink"
-                data-action="see-waiting"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => onTalk(HUMAN)}
-              >
-                Ver e responder{asks.length > 1 ? ' (' + asks.length + ')' : ''}
-              </button>
+        </article>
+      ) : (
+        <article
+          className={'team-card you' + (focus === HUMAN ? ' sel' : '') + (near(HUMAN) ? '' : ' dim')}
+          data-agent={HUMAN}
+          data-state={youState}
+          ref={(el) => (cards.current[HUMAN] = el)}
+          style={style(HUMAN)}
+          onPointerDown={(e) => drag(e, HUMAN)}
+        >
+          <Bubble />
+          <div className="team-card-head">
+            <span className="team-ai you" aria-hidden="true" />
+            <div>
+              <div className="team-card-name">Você</div>
+              <div className="team-card-role">aprova e decide</div>
             </div>
-          )}
-        </div>
-      </article>
+          </div>
+          <div className="team-card-body">{youBody}</div>
+        </article>
+      )}
 
       {team.members.map((m) => {
         const state = memberState(team, m);
@@ -299,6 +379,58 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
         const n = ahead?.[m.id] || 0;
         const vps =
           m.place && m.place !== 'pc' ? places.find((p) => p.id === m.place) || { name: 'lugar esquecido' } : null;
+        const merge = n > 0 && (
+          <button className="team-merge" onClick={() => onMerge(m)} title={'Juntar ' + m.branch + ' no projeto'}>
+            Juntar {n} commit{n === 1 ? '' : 's'}
+          </button>
+        );
+        if (sprite(m.id))
+          return (
+            <article
+              key={m.id}
+              className={'team-sprite' + (focus === m.id ? ' sel' : '') + (near(m.id) ? '' : ' dim')}
+              data-agent={m.id}
+              data-state={state}
+              data-sprite={spriteState(state, talk[m.id])}
+              tabIndex={0}
+              aria-label={m.name + ', ' + m.role + ', ' + STATE_LABELS[state]}
+              ref={(el) => (cards.current[m.id] = el)}
+              style={{ ...style(m.id), width: S, height: S }}
+              onPointerDown={(e) => drag(e, m.id)}
+              onKeyDown={(e) => e.key === 'Enter' && onFocus(focus === m.id ? null : m.id)}
+            >
+              <Bubble />
+              <SpriteImgs urls={sprite(m.id).urls} onBroken={breaks(m.id)} />
+              <div className="team-plate">
+                <div className="team-plate-name">
+                  <ProviderIcon id={m.provider} small />
+                  {m.name}
+                  {m.lead && <small>líder</small>}
+                  <button
+                    className="team-card-open"
+                    title={'Conversar com ' + m.name}
+                    aria-label={'Conversar com ' + m.name}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => onTalk(m.id)}
+                  >
+                    <MessageSquare size={13} />
+                  </button>
+                </div>
+                <div className="team-plate-role">{m.role}</div>
+                <div className="team-state">
+                  <span className="dot" />
+                  {STATE_LABELS[state]}
+                  {vps && (
+                    <span className={'team-place' + (vps.online === false ? ' off' : '')} data-place={m.place}>
+                      {vps.online === false ? '✕ ' : ''}
+                      {vps.name}
+                    </span>
+                  )}
+                </div>
+                {merge}
+              </div>
+            </article>
+          );
         return (
           <article
             key={m.id}
@@ -352,11 +484,7 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
                   </span>
                 )}
               </div>
-              {n > 0 && (
-                <button className="team-merge" onClick={() => onMerge(m)} title={'Juntar ' + m.branch + ' no projeto'}>
-                  Juntar {n} commit{n === 1 ? '' : 's'}
-                </button>
-              )}
+              {merge}
             </div>
           </article>
         );

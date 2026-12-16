@@ -125,7 +125,7 @@ async function emptyStorePhase() {
       await page.locator('.sidebar-bottom .nav-item', { hasText: 'Preferências' }).click();
       await heading('Seu lar. Seu estilo.').waitFor();
       const index = page.locator('.settings-index button');
-      assert.equal(await index.count(), 7);
+      assert.equal(await index.count(), 8);
       await index.filter({ hasText: 'Backup' }).click();
       await page.waitForFunction(() => {
         const r = document.querySelector('[data-section=backup]').getBoundingClientRect();

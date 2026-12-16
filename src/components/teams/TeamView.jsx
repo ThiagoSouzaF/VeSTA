@@ -2,10 +2,11 @@
 // conversations and the board. Everything the team does comes from the main process (electron/teams); this screen
 // only calls its methods.
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Pause, Pencil, Play, Square, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pause, Pencil, Play, Sparkles, Square, Trash2 } from 'lucide-react';
 import { TeamStage } from './TeamStage';
 import { TeamSide } from './TeamSide';
 import { TeamTalk } from './TeamTalk';
+import { TeamVisual } from './TeamVisual';
 import { fmtTokens } from '../../lib/tokens';
 import { TEAM_STATUS, placesOf, spentToday, teamCounts } from '../../lib/teams';
 
@@ -13,6 +14,7 @@ export function TeamView({
   team,
   project,
   places = [],
+  integrations = {},
   chats = [],
   running = [],
   call,
@@ -27,6 +29,7 @@ export function TeamView({
   // The conversation sheet: null (closed), 'voce' (what waits on you) or a member id.
   const [talk, setTalk] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [visualOpen, setVisualOpen] = useState(false);
   const counts = teamCounts(team);
   const spent = spentToday(team, Date.now());
   const branched = team.members.some((m) => m.branch);
@@ -146,6 +149,15 @@ export function TeamView({
             <Square size={14} />
             Parar todos
           </button>
+          <button
+            className={'team-btn' + (team.visual?.enabled ? ' on' : '')}
+            data-action="visual"
+            title="Gerar um visual para a mesa com uma IA"
+            onClick={() => setVisualOpen(true)}
+          >
+            <Sparkles size={14} />
+            Visual
+          </button>
           <button className="team-btn icon" title="Editar a equipe" aria-label="Editar a equipe" onClick={onEdit}>
             <Pencil size={14} />
           </button>
@@ -193,6 +205,16 @@ export function TeamView({
         </div>
         <TeamSide team={team} focus={focus} onFocus={setFocus} />
       </div>
+      {visualOpen && (
+        <TeamVisual
+          team={team}
+          integrations={integrations}
+          call={call}
+          setData={setData}
+          notify={notify}
+          onClose={() => setVisualOpen(false)}
+        />
+      )}
     </div>
   );
 }

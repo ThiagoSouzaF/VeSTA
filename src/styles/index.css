@@ -9,6 +9,7 @@
 @import './chat-layout.css';
 @import './welcome.css';
 @import './composer.css';
+@import './files.css';
 @import './attachments.css';
 @import './context-panel.css';
 @import './chat.css';
@@ -39,6 +40,7 @@
 @import './task-dock.css';
 @import './quests.css';
 @import './remote.css';
+@import './voice.css';
 @import './mascot.css';
 @import './theme-ink.css';
 @import './theme-ink-shared.css';

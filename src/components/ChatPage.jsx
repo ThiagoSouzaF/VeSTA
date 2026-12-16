@@ -11,6 +11,8 @@ import { RefineChatBar } from './refine/RefineChatBar';
 import { FollowBar } from './FollowBar';
 import { TaskDock } from './TaskDock';
 import { SystemBar } from './SystemBar';
+import { FilesPanel } from './files/FilesPanel';
+import { useFilesPanel } from '../hooks/useFilesPanel';
 export function ChatPage({
   chat,
   currentProject,
@@ -51,6 +53,7 @@ export function ChatPage({
   onOpenQuestChat,
 }) {
   const [dropping, setDropping] = useState(false);
+  const files = useFilesPanel(!!chat);
   const follow = chat && data.following?.find((f) => f.chatId === chat.id);
   // Dropping files anywhere over the conversation attaches them (the highlight follows the pointer).
   const drag = {
@@ -82,6 +85,8 @@ export function ChatPage({
               setModal={setModal}
               call={call}
               running={running}
+              filesOpen={files.open}
+              onToggleFiles={files.toggle}
             />
             {chat.questId && (
               <QuestChatBar
@@ -141,6 +146,16 @@ export function ChatPage({
           onRemoveAttachment={onRemoveAttachment}
         />
       </section>
+      {chat && files.open && (
+        <FilesPanel
+          chat={chat}
+          project={currentProject}
+          running={running}
+          width={files.width}
+          setWidth={files.setWidth}
+          onClose={files.toggle}
+        />
+      )}
       {inspector && (
         <>
           {/* Context is a popover now: out of the way until asked for. A click outside closes it. */}

@@ -3,6 +3,7 @@ const SECTIONS = [
   ['appearance', 'Aparência'],
   ['memory', 'Memória'],
   ['follow', 'Segundo plano'],
+  ['voice', 'Voz'],
   ['data', 'Dados'],
   ['backup', 'Backup'],
   ['remote', 'Celular'],

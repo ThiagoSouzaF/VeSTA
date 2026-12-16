@@ -2,11 +2,11 @@ import { PROVIDERS } from '../lib/constants';
 import { ProviderIcon } from './ProviderIcon';
 import { MODES, modeOf } from '../lib/modes';
 import { IconButton } from './IconButton';
-import { Download, Trash2, Pencil } from 'lucide-react';
+import { Download, Trash2, Pencil, FolderTree } from 'lucide-react';
 import { action } from '../lib/api';
 import { Chapter } from './Chapter';
 import { ChatTokens } from './ChatTokens';
-export function ChatHeading({ chat, currentProject, setModal, call, running }) {
+export function ChatHeading({ chat, currentProject, setModal, call, running, filesOpen, onToggleFiles }) {
   return (
     <div className="chat-heading">
       <div>
@@ -24,6 +24,15 @@ export function ChatHeading({ chat, currentProject, setModal, call, running }) {
         </div>
       </div>
       <div className="row">
+        <IconButton
+          icon={FolderTree}
+          label="Arquivos"
+          title="Arquivos do projeto (Ctrl+Shift+E)"
+          className={'icon-button' + (filesOpen ? ' is-on' : '')}
+          aria-pressed={!!filesOpen}
+          data-testid="files-toggle"
+          onClick={onToggleFiles}
+        />
         <IconButton
           icon={Pencil}
           label="Renomear chat"

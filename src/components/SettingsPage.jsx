@@ -4,6 +4,7 @@ import { Chapter } from './Chapter';
 import { AppearanceSection } from './settings/AppearanceSection';
 import { MemorySection } from './settings/MemorySection';
 import { FollowSection } from './settings/FollowSection';
+import { VoiceSection } from './settings/VoiceSection';
 import { DataSection } from './settings/DataSection';
 import { BackupSettings } from './settings/BackupSettings';
 import { RemoteSettings } from './settings/RemoteSettings';
@@ -30,6 +31,7 @@ export function SettingsPage({ data, setting, call, notify, fontScale, stepFontS
       />
       <MemorySection settings={data.settings} setting={setting} />
       <FollowSection settings={data.settings} setting={setting} />
+      <VoiceSection call={call} notify={notify} />
       <DataSection call={call} />
       <BackupSettings call={call} notify={notify} />
       <RemoteSettings call={call} notify={notify} />

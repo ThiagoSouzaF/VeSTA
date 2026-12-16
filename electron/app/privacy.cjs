@@ -52,17 +52,27 @@ function hardenChromium(app) {
   const existing = app.commandLine.getSwitchValue('disable-features');
   app.commandLine.appendSwitch('disable-features', [existing, ...CHROMIUM_OFF].filter(Boolean).join(','));
 }
-// Clipboard writes (copy buttons) are the only permission the pages use; everything else is refused silently.
+// Clipboard writes (copy buttons) and the microphone for voice input (audio only, never the camera) are the only
+// permissions the pages use; everything else is refused silently.
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write']);
+// Request: `details.mediaTypes` lists what the page asked for and any 'video' refuses it. Check: `details.mediaType`.
+function permitted(permission, details = {}, checking = false) {
+  if (permission !== 'media') return ALLOWED_PERMISSIONS.has(permission);
+  // Only the app's own page, never a frame inside it (the HTML preview of the files panel, a mermaid frame).
+  if (details.isMainFrame === false) return false;
+  if (checking) return details.mediaType === 'audio';
+  const types = details.mediaTypes;
+  return Array.isArray(types) && types.length > 0 && types.every((t) => t === 'audio');
+}
 function hardenSession(session) {
   session.setSpellCheckerEnabled?.(false);
-  session.setPermissionRequestHandler((_wc, permission, done) => done(ALLOWED_PERMISSIONS.has(permission)));
-  session.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
+  session.setPermissionRequestHandler((_wc, permission, done, details) => done(permitted(permission, details)));
+  session.setPermissionCheckHandler((_wc, permission, _origin, details) => permitted(permission, details, true));
 }
 
 // Copies VeSTA made in the temp folder and removes on exit (the Drael credentials of a run, a downloaded installer).
 // A crash leaves them behind: at the next start, the ones older than an hour are removed (only these prefixes).
-const TEMP_PREFIXES = ['vesta-drael-', 'vesta-update-'];
+const TEMP_PREFIXES = ['vesta-drael-', 'vesta-update-', 'vesta-voice-'];
 function sweepTemp({ dir = os.tmpdir(), now = Date.now(), maxAgeMs = 3600e3 } = {}) {
   let removed = 0;
   for (const name of fs.readdirSync(dir)) {
@@ -85,5 +95,6 @@ module.exports = {
   hardenSession,
   CHROMIUM_OFF,
   sweepTemp,
+  permitted,
   TEMP_PREFIXES,
 };

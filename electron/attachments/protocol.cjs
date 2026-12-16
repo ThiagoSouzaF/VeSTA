@@ -7,9 +7,11 @@ const { IMAGE_EXT } = require('./rules.cjs');
 
 const SCHEME = 'vesta-attachment';
 // Before app ready.
-const registerScheme = (protocol) =>
+// registerSchemesAsPrivileged may be called once: other modules hand their schemes in through `extra`.
+const registerScheme = (protocol, extra = []) =>
   protocol.registerSchemesAsPrivileged([
     { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    ...extra,
   ]);
 // After app ready. `resolve(url)` -> absolute file inside the attachments folder, or null.
 function handleScheme(protocol, net, resolve) {

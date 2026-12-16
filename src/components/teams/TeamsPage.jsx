@@ -64,6 +64,7 @@ export function TeamsPage({ data, integrations, call, setData, notify, onOpenCha
           team={open}
           project={projects.find((p) => p.id === open.projectId)}
           places={data.places || []}
+          integrations={integrations}
           chats={data.chats || []}
           running={data.running || []}
           call={call}

@@ -92,15 +92,38 @@ test('Chromium: spell-check off and only clipboard writes are allowed', () => {
   assert.equal(calls.check(null, 'media'), false);
 });
 
+test('microphone: audio only. A request that also asks for video is refused, and the check allows only audio', () => {
+  const calls = {};
+  P.hardenSession({
+    setPermissionRequestHandler: (fn) => (calls.request = fn),
+    setPermissionCheckHandler: (fn) => (calls.check = fn),
+  });
+  const ask = (permission, details) => {
+    let out;
+    calls.request(null, permission, (v) => (out = v), details);
+    return out;
+  };
+  assert.equal(ask('media', { mediaTypes: ['audio'] }), true);
+  assert.equal(ask('media', { mediaTypes: ['video'] }), false);
+  assert.equal(ask('media', { mediaTypes: ['audio', 'video'] }), false);
+  assert.equal(ask('media', { mediaTypes: [] }), false);
+  assert.equal(ask('media', {}), false);
+  assert.equal(ask('geolocation', { mediaTypes: ['audio'] }), false);
+  assert.equal(calls.check(null, 'media', 'file://', { mediaType: 'audio' }), true);
+  assert.equal(calls.check(null, 'media', 'file://', { mediaType: 'video' }), false);
+  assert.equal(calls.check(null, 'media', 'file://', { mediaType: 'unknown' }), false);
+  assert.equal(calls.check(null, 'camera', 'file://', { mediaType: 'audio' }), false);
+});
+
 test('temp leftovers of a crashed run are removed; fresh ones and other folders stay', () => {
   const dir = tmp();
   const old = Date.now() - 2 * 3600e3;
-  for (const n of ['vesta-drael-abc', 'vesta-update-xyz', 'outro-app', 'vesta-drael-recente'])
+  for (const n of ['vesta-drael-abc', 'vesta-update-xyz', 'vesta-voice-abc.wav', 'outro-app', 'vesta-drael-recente'])
     fs.mkdirSync(path.join(dir, n));
   fs.writeFileSync(path.join(dir, 'vesta-drael-abc', 'oauth.json'), '{}');
-  for (const n of ['vesta-drael-abc', 'vesta-update-xyz', 'outro-app'])
+  for (const n of ['vesta-drael-abc', 'vesta-update-xyz', 'vesta-voice-abc.wav', 'outro-app'])
     fs.utimesSync(path.join(dir, n), new Date(old), new Date(old));
-  assert.equal(P.sweepTemp({ dir }), 2);
+  assert.equal(P.sweepTemp({ dir }), 3);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['outro-app', 'vesta-drael-recente']);
 });
 

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="ink">
+<head>
+<meta charset="utf-8" />
+<title>VeSTA · protótipo de Arquivos do projeto</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-grotesk/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-grotesk/600.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-grotesk/700.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-mono/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/space-mono/700.css" />
+<style>
+/* Protótipo estático: só HTML/CSS/JS, nada do app. A conversa à esquerda; à direita o painel de arquivos do projeto:
+   árvore em cima, arquivo aberto embaixo (código realçado, edição, prévia de .md e .html). Visual "Tinta Mangá". */
+:root {
+  --bg: #000; --side: #0a0a0c; --surface: #121214; --hover: #18181b;
+  --border: #27272a; --border-soft: #1c1c1f; --line: #52525b;
+  --text: #e4e4e7; --muted: #a1a1aa; --faint: #8b8b94;
+  --ink: #fff; --on-ink: #000;
+  --body: 'Space Grotesk', 'Segoe UI', sans-serif; --mono: 'Space Mono', Consolas, monospace;
+  --hl-keyword: #fff; --hl-string: #a1a1aa; --hl-number: #d4d4d8; --hl-comment: #71717a; --hl-title: #fff; --hl-attr: #c4c4cc;
+  color-scheme: dark;
+}
+:root[data-theme='paper'] {
+  --bg: #f3f0e8; --side: #ebe7dc; --surface: #fbfaf6; --hover: #e4dfd2;
+  --border: #cfc9ba; --border-soft: #ddd8cb; --line: #8a8475;
+  --text: #17150f; --muted: #57524a; --faint: #6b665b;
+  --ink: #111; --on-ink: #fbfaf6;
+  --hl-keyword: #111; --hl-string: #57524a; --hl-number: #3a362e; --hl-comment: #8a8475; --hl-title: #111; --hl-attr: #3a362e;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--body); display: flex; flex-direction: column; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg.i { width: 15px; height: 15px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: square; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.proto { display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px dashed var(--line); background: var(--side); flex-wrap: wrap; }
+.proto b { font: 700 11px var(--mono); letter-spacing: .12em; margin-right: 8px; background: var(--ink); color: var(--on-ink); padding: 2px 6px; }
+.proto button { font: 12px var(--mono); padding: 5px 10px; border: 1px solid var(--border); color: var(--muted); }
+.proto button:hover { color: var(--text); border-color: var(--line); }
+.proto button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.proto .sep { width: 1px; height: 22px; background: var(--border); margin: 0 6px; }
+
+.app { flex: 1; display: flex; min-height: 0; }
+.rail { width: 60px; flex: none; background: var(--side); border-right: 1px solid var(--border); }
+.layout { flex: 1; display: flex; min-width: 0; }
+
+/* ---------- conversa ---------- */
+.conversation { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 22px 12px; border-bottom: 1px solid var(--border); }
+.eyebrow { font: 700 11px var(--mono); letter-spacing: .16em; color: var(--faint); }
+h2 { font: 700 22px/1.1 var(--body); letter-spacing: -.02em; margin: 6px 0 4px; }
+.meta { font: 11px var(--mono); color: var(--muted); }
+.tools { display: flex; gap: 4px; }
+.ib { height: 32px; min-width: 32px; padding: 0 8px; display: inline-flex; gap: 6px; align-items: center; justify-content: center; color: var(--muted); border: 1px solid var(--border); font: 12px var(--mono); }
+.ib:hover { color: var(--text); border-color: var(--line); background: var(--hover); }
+.ib.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.messages { flex: 1; overflow: auto; padding: 18px 22px; display: grid; gap: 14px; align-content: start; }
+.msg { max-width: 640px; padding: 10px 14px; border: 1px solid var(--border); background: var(--surface); }
+.msg.me { margin-left: auto; background: var(--hover); }
+.composer { margin: 0 22px 16px; border: 1px solid var(--line); padding: 12px 14px; color: var(--faint); background: var(--surface); }
+
+/* ---------- divisória e painel ---------- */
+.split { width: 7px; flex: none; cursor: col-resize; border-left: 1px solid var(--border); background: var(--side); position: relative; }
+.split:hover, .split.drag { background: var(--hover); border-left-color: var(--ink); }
+.split::after { content: ''; position: absolute; left: 2px; top: 50%; height: 36px; margin-top: -18px; width: 1px; background: var(--line); }
+.files { flex: none; width: 560px; min-width: 320px; max-width: 900px; display: flex; flex-direction: column; background: var(--side); min-height: 0; }
+.files-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.files-head .eyebrow { flex: 1; }
+.filter { display: flex; align-items: center; gap: 6px; margin: 8px 12px; padding: 4px 8px; border: 1px solid var(--border); color: var(--faint); }
+.filter input { flex: 1; background: none; border: 0; color: var(--text); font: 12px var(--mono); outline: 0; min-width: 0; }
+.tree { flex: none; max-height: 34%; min-height: 96px; overflow: auto; padding: 0 6px 8px; font: 12.5px var(--mono); border-bottom: 1px solid var(--border); }
+.row { display: flex; align-items: center; gap: 6px; padding: 2px 6px; cursor: pointer; white-space: nowrap; color: var(--muted); }
+.row:hover { background: var(--hover); color: var(--text); }
+.row.sel { background: var(--ink); color: var(--on-ink); }
+.row.heavy { opacity: .55; }
+.row .chev { width: 12px; font-size: 9px; color: var(--faint); }
+.row.sel .chev { color: var(--on-ink); }
+.row .sz { margin-left: auto; font-size: 10px; color: var(--faint); padding-left: 12px; }
+.row.sel .sz { color: var(--on-ink); }
+
+.file { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.file-bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--side); flex-wrap: wrap; }
+.file-name { font: 700 12px var(--mono); display: flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dirty { font: 10px var(--mono); border: 1px solid var(--ink); padding: 0 5px; }
+.tabs { display: flex; margin-left: auto; }
+.tabs button { font: 11px var(--mono); padding: 4px 10px; border: 1px solid var(--border); color: var(--muted); }
+.tabs button + button { border-left: 0; }
+.tabs button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.warn { padding: 6px 10px; border-bottom: 1px solid var(--border); font: 11px var(--mono); display: flex; gap: 8px; align-items: center; background: var(--hover); }
+
+.code { flex: 1; min-height: 0; overflow: auto; display: flex; font: 12.5px/1.55 var(--mono); }
+.gutter { flex: none; padding: 10px 8px 10px 10px; text-align: right; color: var(--faint); user-select: none; border-right: 1px solid var(--border-soft); white-space: pre; }
+.editor { position: relative; flex: 1; min-width: 0; }
+.editor pre, .editor textarea { margin: 0; padding: 10px 12px; font: inherit; white-space: pre; tab-size: 2; }
+.editor textarea { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; color: transparent; caret-color: var(--ink); border: 0; outline: 0; resize: none; overflow: hidden; }
+.hl-keyword { color: var(--hl-keyword); font-weight: 700; } .hl-string { color: var(--hl-string); } .hl-number { color: var(--hl-number); }
+.hl-comment { color: var(--hl-comment); font-style: italic; } .hl-title { color: var(--hl-title); text-decoration: underline dotted; } .hl-attr { color: var(--hl-attr); }
+
+.preview { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; }
+.preview h1 { font: 700 22px var(--body); margin-bottom: 8px; } .preview p { color: var(--muted); margin-bottom: 8px; } .preview code { font: 12px var(--mono); background: var(--hover); padding: 0 4px; }
+.frame-note { font: 11px var(--mono); color: var(--faint); padding: 6px 10px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+iframe { flex: 1; width: 100%; border: 0; background: #fff; min-height: 0; }
+.empty { margin: auto; padding: 24px; color: var(--faint); text-align: center; max-width: 320px; }
+.hide { display: none !important; }
+</style>
+</head>
+<body>
+<div class="proto">
+  <b>PROTÓTIPO</b>
+  <button data-view="code" class="on">Código</button>
+  <button data-view="edit">Editando</button>
+  <button data-view="md">Prévia .md</button>
+  <button data-view="html">Prévia .html</button>
+  <button data-view="conflict">Conflito</button>
+  <button data-view="none">Sem projeto</button>
+  <span class="sep"></span>
+  <button data-theme-btn="ink" class="on">Tinta</button>
+  <button data-theme-btn="paper">Papel</button>
+  <span style="flex:1;color:var(--faint);font:12px var(--mono)">Arraste a divisória para mudar a largura (320 a 900 px, fica salva). Ctrl+Shift+E abre/fecha.</span>
+</div>
+<div class="app">
+  <div class="rail"></div>
+  <div class="layout">
+    <section class="conversation">
+      <div class="heading">
+        <div>
+          <div class="eyebrow">CONVERSA · CLAUDE CODE</div>
+          <h2>Refatorar o backend</h2>
+          <div class="meta">Claude · Site · Editar com revisão</div>
+        </div>
+        <div class="tools">
+          <button class="ib on" id="toggle" title="Arquivos do projeto (Ctrl+Shift+E)">
+            <svg class="i" viewBox="0 0 24 24"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M3 3v2a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/></svg>
+            Arquivos
+          </button>
+        </div>
+      </div>
+      <div class="messages">
+        <div class="msg me">Cria a página de contato e ajusta o app.js.</div>
+        <div class="msg">Criei <code>contato.html</code> e alterei <code>src/app.js</code>. Veja ao lado.</div>
+      </div>
+      <div class="composer">Escreva uma mensagem…</div>
+    </section>
+    <div class="split" id="split" title="Arraste para redimensionar"></div>
+    <aside class="files" id="files">
+      <div class="files-head">
+        <span class="eyebrow">ARQUIVOS · SITE</span>
+        <button class="ib" title="Atualizar">↻</button>
+        <button class="ib" title="Fechar">✕</button>
+      </div>
+      <div id="body-none" class="empty hide">Esta conversa está no <b>Espaço pessoal</b> e não tem uma pasta de projeto. Abra uma conversa de um projeto para ver os arquivos.</div>
+      <div id="body-main" style="display:flex;flex-direction:column;flex:1;min-height:0">
+        <label class="filter"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="Filtrar por nome" /></label>
+        <div class="tree" id="tree"></div>
+        <div class="file">
+          <div class="file-bar">
+            <span class="file-name" id="fname">src/app.js</span>
+            <span class="dirty hide" id="dirty">não salvo</span>
+            <div class="tabs" id="tabs"><button data-t="code" class="on">Código</button><button data-t="prev" class="hide" id="prevtab">Prévia</button></div>
+            <button class="ib" id="edit">Editar</button>
+            <button class="ib hide" id="save">Salvar</button>
+            <button class="ib hide" id="discard">Descartar</button>
+          </div>
+          <div class="warn hide" id="conflict">O arquivo mudou no disco depois de aberto. <button class="ib">Recarregar</button><button class="ib">Salvar mesmo assim</button></div>
+          <div class="code" id="code">
+            <div class="gutter" id="gutter"></div>
+            <div class="editor"><pre id="pre"></pre><textarea id="ta" spellcheck="false" class="hide"></textarea></div>
+          </div>
+          <div class="preview hide" id="md">
+            <h1>Site de contato</h1><p>Projeto de exemplo com <code>src/app.js</code> e uma página <code>index.html</code>.</p><p>Renderizado pelo componente Markdown do app.</p>
+          </div>
+          <div class="hide" id="html" style="display:flex;flex-direction:column;flex:1;min-height:0">
+            <div class="frame-note">Prévia isolada: scripts desligados, nada carrega da rede, arquivos relativos (css/imagens) não aparecem. <button class="ib">Permitir scripts</button></div>
+            <iframe sandbox="" srcdoc="<h1 style='font-family:sans-serif'>Olá</h1><p style='font-family:sans-serif'>Prévia do index.html</p>"></iframe>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script>
+const SRC = `// Servidor do site de contato
+const express = require('express');
+const app = express();
+
+function enviar(req, res) {
+  const nome = req.body.nome || "anônimo";
+  console.log("contato de", nome, 42);
+  res.json({ ok: true });
+}
+
+app.post('/contato', enviar);
+app.listen(3000);`;
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+function hl(src) {
+  return esc(src)
+    .replace(/(\/\/.*)/g, '<span class="hl-comment">$1</span>')
+    .replace(/(&quot;.*?&quot;|"[^"<]*"|'[^'<]*')/g, '<span class="hl-string">$1</span>')
+    .replace(/\b(const|function|return|require)\b/g, '<span class="hl-keyword">$1</span>')
+    .replace(/\b(\d+)\b/g, '<span class="hl-number">$1</span>');
+}
+const $ = (id) => document.getElementById(id);
+const tree = [
+  ['dir', 'src', 1, [['file', 'app.js', 412], ['file', 'util.js', 98]]],
+  ['dir', 'node_modules', 0, [], true],
+  ['dir', 'dist', 0, [], true],
+  ['file', 'README.md', 1204], ['file', 'index.html', 640], ['file', 'package.json', 310], ['file', 'logo.png', 20480],
+];
+function drawTree() {
+  $('tree').innerHTML = tree.map((n) => {
+    const kids = n[0] === 'dir' && n[2]
+      ? n[3].map((k) => `<div class="row ${k[1] === 'app.js' ? 'sel' : ''}" style="padding-left:30px">▤ ${k[1]}<span class="sz">${k[2]} B</span></div>`).join('') : '';
+    return `<div class="row ${n[4] ? 'heavy' : ''}"><span class="chev">${n[0] === 'dir' ? (n[2] ? '▾' : '▸') : ''}</span>${n[0] === 'dir' ? '▣' : '▤'} ${n[1]}<span class="sz">${n[0] === 'file' ? n[2] + ' B' : ''}</span></div>${kids}`;
+  }).join('');
+}
+function drawCode(text) {
+  $('pre').innerHTML = hl(text) + '\n';
+  $('gutter').textContent = text.split('\n').map((_, i) => i + 1).join('\n');
+}
+let editing = false;
+function setEditing(on) {
+  editing = on;
+  $('ta').classList.toggle('hide', !on); $('edit').classList.toggle('hide', on);
+  $('save').classList.toggle('hide', !on); $('discard').classList.toggle('hide', !on);
+  $('dirty').classList.toggle('hide', !on);
+  if (on) { $('ta').value = SRC; sizeTa(); }
+}
+function sizeTa() { const h = $('pre').scrollHeight; $('ta').style.height = h + 'px'; }
+$('ta').addEventListener('input', () => { drawCode($('ta').value); sizeTa(); });
+$('ta').addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') { e.preventDefault(); const t = e.target, s = t.selectionStart; t.setRangeText('  ', s, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input')); }
+});
+$('edit').onclick = () => setEditing(true);
+$('discard').onclick = () => { setEditing(false); drawCode(SRC); };
+$('save').onclick = () => setEditing(false);
+function show(view) {
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  $('body-none').classList.toggle('hide', view !== 'none');
+  $('body-main').classList.toggle('hide', view === 'none');
+  if (view === 'none') return;
+  const prev = view === 'md' || view === 'html';
+  $('prevtab').classList.toggle('hide', !prev);
+  $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', prev ? b.dataset.t === 'prev' : b.dataset.t === 'code'));
+  $('code').classList.toggle('hide', prev);
+  $('md').classList.toggle('hide', view !== 'md');
+  $('html').classList.toggle('hide', view !== 'html');
+  $('fname').textContent = view === 'md' ? 'README.md' : view === 'html' ? 'index.html' : 'src/app.js';
+  $('edit').classList.toggle('hide', prev);
+  $('conflict').classList.toggle('hide', view !== 'conflict');
+  drawCode(SRC);
+  setEditing(view === 'edit' || view === 'conflict');
+}
+document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => show(b.dataset.view)));
+document.querySelectorAll('[data-theme-btn]').forEach((b) => (b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.themeBtn;
+  document.querySelectorAll('[data-theme-btn]').forEach((x) => x.classList.toggle('on', x === b));
+}));
+// divisória arrastável (320–900 px)
+const files = $('files'), split = $('split');
+files.style.width = (localStorage.getItem('proto-files-w') || 560) + 'px';
+split.onpointerdown = (e) => {
+  split.setPointerCapture(e.pointerId); split.classList.add('drag');
+  const move = (ev) => { const w = Math.min(900, Math.max(320, window.innerWidth - ev.clientX)); files.style.width = w + 'px'; localStorage.setItem('proto-files-w', w); };
+  const up = () => { split.classList.remove('drag'); split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); };
+  split.addEventListener('pointermove', move); split.addEventListener('pointerup', up);
+};
+const toggle = () => { const hidden = files.classList.toggle('hide'); split.classList.toggle('hide', hidden); $('toggle').classList.toggle('on', !hidden); };
+$('toggle').onclick = toggle;
+addEventListener('keydown', (e) => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); toggle(); } });
+drawTree(); show('code');
+</script>
+</body>
+</html>

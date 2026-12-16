@@ -12,6 +12,7 @@ import ClickSpark from './bits/ClickSpark';
 import { completeSlash, slashMatches } from '../lib/skills';
 import { SlashMenu } from './SlashMenu';
 import { SystemPicker } from './SystemBar';
+import { VoiceButton } from './VoiceButton';
 export function Composer({
   running,
   textarea,
@@ -134,6 +135,17 @@ export function Composer({
             >
               <Paperclip size={15} />
             </button>
+            <VoiceButton
+              call={call}
+              notify={notify}
+              chat={chat}
+              provider={currentProvider}
+              textarea={textarea}
+              input={input}
+              setDraft={setDraft}
+              draftKey={draftKey}
+              disabled={running || busy}
+            />
             <ProviderPicker
               value={currentProvider}
               integrations={integrations}
