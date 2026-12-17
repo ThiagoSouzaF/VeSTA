@@ -33,6 +33,7 @@ const { remoteMethods } = require('./remote/index.cjs');
 const { discover } = require('./ai/integrations.cjs');
 const attachmentScheme = require('./attachments/protocol.cjs');
 const filePreview = require('./files/preview.cjs');
+const teamScenes = require('./teams/scenes.cjs');
 const { redact } = require('./memory/redact.cjs');
 
 app.setName('VeSTA');
@@ -40,7 +41,7 @@ app.commandLine.appendSwitch('force-renderer-accessibility');
 bg.configureBackgroundMode();
 privacy.hardenChromium(app);
 if (process.env.VESTA_DATA_DIR) app.setPath('userData', process.env.VESTA_DATA_DIR);
-attachmentScheme.registerScheme(protocol, [filePreview.privileges]);
+attachmentScheme.registerScheme(protocol, [filePreview.privileges, teamScenes.privileges]);
 
 const bus = createBus();
 const ctx = createContext({ app, dialog, shell, bus });
@@ -65,6 +66,7 @@ app.whenReady().then(() => {
   setTimeout(() => privacy.sweepTemp(), 10000).unref?.();
   attachmentScheme.handleScheme(protocol, net, (url) => ctx.attachments?.resolve(url));
   filePreview.handleScheme(protocol, ctx.filePreviews);
+  teamScenes.handleScheme(protocol, () => ctx.teamScenes);
   const useSplash = process.env.VESTA_SERVICE_TEST !== '1';
   // The main window is created first (hidden): automation that asks for the first window gets this one, not the splash.
   const win = (ctx.win = createMainWindow(BrowserWindow, __dirname));

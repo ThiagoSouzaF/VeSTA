@@ -56,10 +56,13 @@ function hardenChromium(app) {
 // permissions the pages use; everything else is refused silently.
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write']);
 // Request: `details.mediaTypes` lists what the page asked for and any 'video' refuses it. Check: `details.mediaType`.
+// Nothing at all for a frame inside the app's page (the HTML preview of the files panel, a team's scene): only the
+// app's own page asks, and only from its own schemes.
+const FRAME_SCHEMES = /^(vesta-preview|vesta-scene):/i;
 function permitted(permission, details = {}, checking = false) {
-  if (permission !== 'media') return ALLOWED_PERMISSIONS.has(permission);
-  // Only the app's own page, never a frame inside it (the HTML preview of the files panel, a mermaid frame).
   if (details.isMainFrame === false) return false;
+  if (FRAME_SCHEMES.test(String(details.requestingUrl || details.requestingOrigin || ''))) return false;
+  if (permission !== 'media') return ALLOWED_PERMISSIONS.has(permission);
   if (checking) return details.mediaType === 'audio';
   const types = details.mediaTypes;
   return Array.isArray(types) && types.length > 0 && types.every((t) => t === 'audio');

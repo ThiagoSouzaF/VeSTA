@@ -4,12 +4,16 @@
 // With a generated look (TeamArt) each agent is a sprite over a scenery and the wires meet the sprites' anchors; the
 // texts (name, role, state, messages, buttons) are still the team's own, on a small plate under the sprite. An agent
 // without a sprite, or whose sprite does not load, keeps the classic card.
+// With a scene (visual v3) the whole desk is TeamScene; a scene that does not answer falls back to this classic desk.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { ProviderIcon } from '../ProviderIcon';
 import { fmtTokens } from '../../lib/tokens';
 import { modelLabel } from '../../lib/format';
 import { SpriteImgs, artVars, useTeamArt } from './TeamArt';
+import { TeamScene } from './TeamScene';
+import { useWireMessages } from './useWireMessages';
+import { activeScene } from '../../lib/teamScene';
 import { TALK_MS, anchorPoint, spriteSize, spriteState } from '../../lib/teamVisual';
 import {
   HUMAN,
@@ -19,39 +23,28 @@ import {
   curve,
   memberState,
   openAsks,
-  travels,
   wireKey,
   wiresOf,
   youAt,
 } from '../../lib/teams';
 
-const NS = 'http://www.w3.org/2000/svg';
-const DUR = 1500;
-// After a pause (the screen was closed, the window hidden) only the last ones travel, not a backlog.
-const MAX_BURST = 6;
-const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-function svgEl(tag, attrs, parent) {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  parent?.appendChild(e);
-  return e;
-}
-// The shape says the kind: task square, question/answer circle, review diamond, the person's yes a star.
-function shape(kind, g) {
-  if (kind === 'task') return svgEl('rect', { class: 'core', x: -5.5, y: -5.5, width: 11, height: 11 }, g);
-  if (kind === 'review') return svgEl('polygon', { class: 'core', points: '0,-7.5 7.5,0 0,7.5 -7.5,0' }, g);
-  if (kind === 'human')
-    return svgEl(
-      'polygon',
-      { class: 'core', points: '0,-8 2.3,-3 7.6,-2.5 3.6,1.2 4.7,6.5 0,3.8 -4.7,6.5 -3.6,1.2 -7.6,-2.5 -2.3,-3' },
-      g
-    );
-  return svgEl('circle', { class: 'core', r: 5.5 }, g);
+// The desk of a team: its scene when it has one that answers, else the classic desk (cards or v1 art).
+export function TeamStage(props) {
+  const scene = activeScene(props.team);
+  // The scene that did not answer (by key): a new scene, or turning it on again, tries again.
+  const [failed, setFailed] = useState(null);
+  if (scene && failed !== scene.key) return <TeamScene {...props} scene={scene} onFail={() => setFailed(scene.key)} />;
+  return (
+    <ClassicStage
+      {...props}
+      notice={scene ? 'A cena "' + scene.name + '" não respondeu; mostrando o visual clássico.' : ''}
+    />
+  );
 }
 
-export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, ahead, onMerge }) {
-  const { visual: art, warn } = useTeamArt(team);
+function ClassicStage({ team, places = [], focus, onFocus, onPlace, onTalk, ahead, onMerge, notice }) {
+  const { visual: art, warn: artWarn } = useTeamArt(team);
+  const warn = notice || artWarn;
   // Pieces of the art that did not load: 'bg' or an agent id (reset with each new art).
   const [broken, setBroken] = useState({});
   useEffect(() => setBroken({}), [art]);
@@ -72,7 +65,6 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
   const svg = useRef(null);
   const cards = useRef({});
   const wires = useRef({});
-  const seen = useRef(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   // Places while dragging stay local; the saved ones come back with the team.
   const saved = () => ({
@@ -108,21 +100,6 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
   const pairs = wiresOf(team);
 
   // ---- messages on the wires --------------------------------------------------------------------------------------
-  function heat(w, from) {
-    w.live = (w.live || 0) + 1;
-    w.g.classList.add('hot');
-    w.g.classList.toggle('rev', w.a !== from);
-  }
-  function cool(w) {
-    w.live = Math.max(0, w.live - 1);
-    const stamp = (w.cooling = Symbol());
-    setTimeout(() => {
-      if (w.cooling === stamp && !w.live) {
-        w.g.classList.remove('hot', 'rev');
-        if (w.tag) w.tag.textContent = '';
-      }
-    }, 1800);
-  }
   function arrive(msg) {
     speak(msg.to);
     const card = cards.current[msg.to];
@@ -138,63 +115,14 @@ export function TeamStage({ team, places = [], focus, onFocus, onPlace, onTalk, 
     clearTimeout(b.timer);
     b.timer = setTimeout(() => b.classList.remove('on'), 3200);
   }
-  function travel(msg) {
-    const w = wires.current[wireKey(msg.from, msg.to)];
-    if (!w?.base || !svg.current) return arrive(msg);
-    heat(w, msg.from);
-    speak(msg.from);
-    if (w.tag) w.tag.textContent = msg.kind === 'ask' || msg.kind === 'answer' ? 'conversando' : KIND_LABELS[msg.kind];
-    const back = w.a !== msg.from;
-    // Hidden until the first frame puts it on the wire (else it flashes in the corner of the desk).
-    const g = svgEl('g', { class: 'team-packet', visibility: 'hidden', 'data-kind': msg.kind }, svg.current);
-    const trail = [0, 1, 2, 3, 4, 5].map((i) =>
-      svgEl('circle', { class: 'trail', r: 3.6 - i * 0.5, opacity: 0.55 - i * 0.09 }, g)
-    );
-    const halo = svgEl('circle', { class: 'halo', r: 11 }, g);
-    const core = shape(msg.kind, g);
-    const start = performance.now();
-    // The wire is read on every frame: dragging a card mid-way takes the message along.
-    const at = (d) => {
-      const len = w.base.getTotalLength();
-      return w.base.getPointAtLength(Math.min(len, Math.max(0, back ? len * (1 - d) : len * d)));
-    };
-    const frame = (t) => {
-      const e = reduced() ? 1 : Math.min(1, (t - start) / DUR);
-      const ease = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
-      const pt = at(ease);
-      core.setAttribute('transform', 'translate(' + pt.x + ',' + pt.y + ')');
-      halo.setAttribute('cx', pt.x);
-      halo.setAttribute('cy', pt.y);
-      halo.setAttribute('r', 9 + Math.sin(t / 90) * 2.5);
-      trail.forEach((c, i) => {
-        const q = at(Math.max(0, ease - (i + 1) * 0.028));
-        c.setAttribute('cx', q.x);
-        c.setAttribute('cy', q.y);
-      });
-      g.removeAttribute('visibility');
-      if (e < 1 && g.isConnected) return requestAnimationFrame(frame);
-      g.remove();
-      cool(w);
-      arrive(msg);
-    };
-    requestAnimationFrame(frame);
-  }
-  // New messages since the last render travel; the ones already there when the desk opened do not.
-  useEffect(() => {
-    const msgs = team.messages || [];
-    if (!seen.current) {
-      seen.current = new Set(msgs.map((m) => m.id));
-      return;
-    }
-    if (!size.w) return;
-    const fresh = msgs.filter((m) => !seen.current.has(m.id));
-    for (const m of fresh) seen.current.add(m.id);
-    fresh
-      .filter(travels)
-      .slice(-MAX_BURST)
-      .forEach((m, i) => setTimeout(() => travel(m), i * 350));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per batch of messages
-  }, [team.messages, size.w]);
+  useWireMessages({
+    messages: team.messages,
+    svg,
+    wires,
+    ready: size.w > 0,
+    onLeave: (msg) => speak(msg.from),
+    onArrive: arrive,
+  });
 
   // ---- dragging ----------------------------------------------------------------------------------------------------
   function drag(e, id) {

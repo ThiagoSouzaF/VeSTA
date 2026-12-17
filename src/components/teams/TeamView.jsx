@@ -152,7 +152,7 @@ export function TeamView({
           <button
             className={'team-btn' + (team.visual?.enabled ? ' on' : '')}
             data-action="visual"
-            title="Gerar um visual para a mesa com uma IA"
+            title="Escolher o visual da mesa (estilos prontos ou gerado)"
             onClick={() => setVisualOpen(true)}
           >
             <Sparkles size={14} />

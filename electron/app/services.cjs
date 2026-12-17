@@ -18,6 +18,8 @@ const { seedBundled } = require('../skills/bundled.cjs');
 const { createSystems } = require('../systems/engine.cjs');
 const { createAgentEngine } = require('../agents/engine.cjs');
 const { createTeamEngine } = require('../teams/engine.cjs');
+const { createSceneStore } = require('../teams/scenes.cjs');
+const { ownScene } = require('../shared/team-scene.cjs');
 const { createPlaces } = require('../places/engine.cjs');
 const { run } = require('../util/proc.cjs');
 const { createAttachmentStore } = require('../attachments/store.cjs');
@@ -99,6 +101,9 @@ async function openServices(ctx, { electron, bus, methods }) {
   ctx.places.startClock();
   // Equipes: agents that talk through the team board, each in its own chat and (when it edits) its own git worktree.
   ctx.teams = createTeamEngine(ctx, { root: path.join(dataDir, 'teams') });
+  // Their scenes (visual v3): the team's own files; those of teams that are gone are removed.
+  ctx.teamScenes = createSceneStore({ root: path.join(dataDir, 'team-scenes') });
+  ctx.teamScenes.prune((store.state.teams || []).map((t) => t.id));
   ctx.teams.startClock();
   bus.subscribe((event) => event.type === 'chat-done' && ctx.teams.onChatDone(event));
   // Refining a skill or an agent: a chat with the person, proposals that wait for a yes, versions that come back.

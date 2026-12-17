@@ -1,4 +1,5 @@
-// E2E (Electron offscreen, fake AI): the generated look of a team ("Visual").
+// E2E (Electron offscreen, fake AI): the generated look of a team ("Visual"), v1 art (scenery + SVG sprites); the
+// scenes (v3) have their own E2E, test-team-scene-e2e.cjs.
 //   1. a team from the form; "Visual" opens the dialog; an invalid answer (twice) shows the warning and keeps the classic desk
 //   2. a valid answer (the fixture): preview, "Aplicar": the scenery and the sprites are <img>, the classic cards are gone
 //   3. the wires meet the sprites' anchors; team messages still travel (packet, hot wire); the sprite state follows
@@ -161,6 +162,8 @@ const step = async (name, fn) => {
       const dialog = page.locator('.team-visual');
       await dialog.waitFor();
       assert.equal(await dialog.locator('[data-mode]').count(), 0, 'no Clássico/Gerado before there is a look');
+      // The v1 generation waits, collapsed, in the "Gerar com IA" slot (the ready-made scenes come first).
+      await dialog.locator('details[data-slot="generate"] summary').click();
       await dialog.getByLabel('Pedido do visual').fill('gere um visual cyberpunk pra minha equipe');
       await queue('bad', 'bad');
       await dialog.locator('[data-action="visual-generate"]').click();

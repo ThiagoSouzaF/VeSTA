@@ -115,6 +115,26 @@ test('microphone: audio only. A request that also asks for video is refused, and
   assert.equal(calls.check(null, 'camera', 'file://', { mediaType: 'audio' }), false);
 });
 
+test('frames inside the page (file preview, team scene) get no permission at all', () => {
+  const calls = {};
+  P.hardenSession({
+    setPermissionRequestHandler: (fn) => (calls.request = fn),
+    setPermissionCheckHandler: (fn) => (calls.check = fn),
+  });
+  const ask = (permission, details) => {
+    let out;
+    calls.request(null, permission, (v) => (out = v), details);
+    return out;
+  };
+  assert.equal(ask('clipboard-sanitized-write', { isMainFrame: true }), true, 'the app itself');
+  assert.equal(ask('clipboard-sanitized-write', { isMainFrame: false }), false);
+  assert.equal(ask('media', { isMainFrame: false, mediaTypes: ['audio'] }), false);
+  assert.equal(ask('clipboard-sanitized-write', { requestingUrl: 'vesta-scene://preset/manga' }), false);
+  assert.equal(ask('clipboard-sanitized-write', { requestingUrl: 'vesta-preview://p/abc' }), false);
+  assert.equal(calls.check(null, 'media', 'null', { isMainFrame: false, mediaType: 'audio' }), false);
+  assert.equal(calls.check(null, 'clipboard-sanitized-write', 'null', { isMainFrame: false }), false);
+});
+
 test('temp leftovers of a crashed run are removed; fresh ones and other folders stay', () => {
   const dir = tmp();
   const old = Date.now() - 2 * 3600e3;

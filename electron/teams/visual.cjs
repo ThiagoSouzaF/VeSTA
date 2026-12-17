@@ -2,10 +2,13 @@
 // ("gere um visual cyberpunk"), in a hidden read-only conversation (ctx.refineAsker). The answer is one JSON that
 // electron/shared/team-visual.cjs checks; a refused answer gets ONE more try with the errors. Nothing is saved until
 // "Aplicar" (apply); the previous look stays whatever happens. Rules of the art: shared/team-visual.cjs.
+// Visual v3 (a free scene, shared/team-scene.cjs): a ready-made style (preset, nothing copied) or a scene of the team's
+// own kept in ctx.teamScenes (<userData>/team-scenes/<teamId>.html). A v1 art saved before keeps working.
 // deps (tests): { now() }
 const { UserError } = require('../app/errors.cjs');
 const { parseJson } = require('../refine/ask.cjs');
 const V = require('../shared/team-visual.cjs');
+const S = require('../shared/team-scene.cjs');
 
 const SKELETON = {
   version: 1,
@@ -123,6 +126,7 @@ function createTeamVisual(ctx, deps = {}) {
     const t = find(id);
     const checked = V.validateVisual(visual?.art, idsOf(t));
     if (!checked.ok) throw new UserError('Essa arte não passou na validação: ' + checked.errors.slice(0, 3).join('; '));
+    ctx.teamScenes?.remove(id);
     t.visual = {
       prompt: String(visual.prompt || '').slice(0, 500),
       provider: String(visual.provider || ''),
@@ -131,6 +135,43 @@ function createTeamVisual(ctx, deps = {}) {
       art: checked.art,
       enabled: true,
     };
+    store.save();
+    ctx.sync?.();
+  }
+  // A ready-made scene (no AI): saved at once; a scene file of the team's own goes.
+  function applyPreset({ id, preset }) {
+    const t = find(id);
+    const p = S.presetOf(preset);
+    if (!p) throw new UserError('Esse estilo não existe');
+    t.visual = S.normalizeSceneVisual({
+      version: S.VERSION,
+      kind: S.KIND,
+      preset: p.id,
+      name: p.name,
+      createdAt: now(),
+    });
+    ctx.teamScenes?.remove(id);
+    store.save();
+    ctx.sync?.();
+  }
+  // A scene of the team's own (the AI's, part 2): the file is written (atomically) before the team points at it.
+  function applyScene({ id, html, name, prompt = '', provider = '', model = '' }) {
+    const t = find(id);
+    const check = S.validateScene(html);
+    if (!check.ok) throw new UserError('Essa cena não passou na verificação: ' + check.errors.slice(0, 3).join('; '));
+    if (!ctx.teamScenes) throw new UserError('O armazenamento das cenas não está pronto');
+    ctx.teamScenes.write(id, html);
+    const rev = (S.normalizeSceneVisual(t.visual)?.rev || 0) + 1;
+    t.visual = S.normalizeSceneVisual({
+      version: S.VERSION,
+      kind: S.KIND,
+      name,
+      prompt,
+      provider,
+      model,
+      createdAt: now(),
+      rev,
+    });
     store.save();
     ctx.sync?.();
   }
@@ -144,10 +185,11 @@ function createTeamVisual(ctx, deps = {}) {
   function clear({ id }) {
     const t = find(id);
     delete t.visual;
+    ctx.teamScenes?.remove(id);
     store.save();
     ctx.sync?.();
   }
-  return { generate, apply, toggle, clear };
+  return { generate, apply, applyPreset, applyScene, toggle, clear };
 }
 
 module.exports = { createTeamVisual, buildPrompt, SKELETON };

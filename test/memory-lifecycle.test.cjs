@@ -469,3 +469,14 @@ test('sessions: switching AI leaves a handoff for the next one; memory off does 
   await off.sessions.handoffOnSwitch(off.chat, 'claude');
   assert.equal(off.calls.length, 0);
 });
+
+test('a missing ai-memory.exe fails start() fast with an error instead of crashing the main process', async () => {
+  const dir = tmp();
+  const m = new M.Memory(path.join(dir, 'nao-existe', 'ai-memory.exe'), path.join(dir, 'mem'));
+  const t0 = Date.now();
+  await assert.rejects(m.start());
+  assert.ok(Date.now() - t0 < 5000, 'no 15 s wait for a server that never started');
+  assert.equal(m.server, null);
+  assert.match(m.log, /ENOENT/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

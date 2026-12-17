@@ -30,6 +30,11 @@ function createMainWindow(BrowserWindow, electronDir) {
   });
 }
 
+// Frames inside the page (the file preview, a team's scene) only ever show the app's own schemes: a frame that tries
+// to go to the web, to a file or anywhere else is stopped (their sandbox already forbids the top window and popups).
+const FRAME_OK = /^(?:vesta-preview|vesta-scene):\/\/|^about:(?:blank|srcdoc)$/i;
+const frameAllowed = (url) => FRAME_OK.test(String(url || ''));
+
 // No new windows, no navigation away from the app, no <webview>, no pinch zoom; DevTools only in development.
 function guardWindow(win) {
   const wc = win.webContents;
@@ -39,6 +44,9 @@ function guardWindow(win) {
   };
   wc.on('will-navigate', stay);
   wc.on('will-redirect', stay);
+  wc.on('will-frame-navigate', (e) => {
+    if (!e.isMainFrame && !frameAllowed(e.url)) e.preventDefault();
+  });
   wc.on('will-attach-webview', (e) => e.preventDefault());
   wc.setVisualZoomLevelLimits(1, 1);
   if (devMode())
@@ -83,4 +91,4 @@ function wireWindow(win, { ctx, app, dialog, isQuitting }) {
   });
 }
 
-module.exports = { createMainWindow, guardWindow, loadApp, wireWindow };
+module.exports = { createMainWindow, guardWindow, loadApp, wireWindow, frameAllowed };

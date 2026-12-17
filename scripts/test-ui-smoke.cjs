@@ -633,6 +633,13 @@ async function activityPhase() {
         [kind, String(n)]
       );
     await page.waitForSelector('.loading', { state: 'detached' });
+    // This phase drives an invented state: a real sync of the main process (a clock, the memory) must not replace it.
+    await app.evaluate(
+      (_, electronDir) => {
+        process.mainModule.require(electronDir + '/main.cjs').ctx.sync = () => {};
+      },
+      path.join(root, 'electron').split(String.fromCharCode(92)).join('/')
+    );
     const boot = await page.evaluate(() => window.vesta.call('bootstrap'));
     await inject({ type: 'state', state: activityState(boot.state) });
 
@@ -978,7 +985,8 @@ async function questPhase() {
           drael: { id: 'drael', installed: false, models: [] },
           opencode: { id: 'opencode', installed: false, models: [] },
         };
-        main.ctx.integrations = fake;
+        // Pinned: a real discovery still in flight (this machine's Codex and its models) must not replace them later.
+        Object.defineProperty(main.ctx, 'integrations', { get: () => fake, set: () => {}, configurable: true });
         main.ctx.bootDiscovery = Promise.resolve(fake);
       },
       path.join(root, 'electron').split(String.fromCharCode(92)).join('/')

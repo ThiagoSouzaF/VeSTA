@@ -13,7 +13,11 @@ function teamMethods(ctx, deps = {}) {
     teamCreate: (args) => ({ id: ctx.teams.create(args || {}), state: ctx.state() }),
     teamUpdate: done((a) => ctx.teams.update(a)),
     teamPlace: done((a) => ctx.teams.place(a)),
-    teamRemove: done((a) => ctx.teams.remove(a)),
+    // The team's own scene file goes with it.
+    teamRemove: done(async (a) => {
+      await ctx.teams.remove(a);
+      ctx.teamScenes?.remove(a.id);
+    }),
     teamStart: done((a) => ctx.teams.start(a)),
     teamPause: done((a) => ctx.teams.pause(a)),
     teamStop: done((a) => ctx.teams.stopAll(a)),
@@ -21,9 +25,11 @@ function teamMethods(ctx, deps = {}) {
     teamSay: done((a) => ctx.teams.say(a)),
     teamMerge: async (args) => ({ ...(await ctx.teams.merge(args || {})), state: ctx.state() }),
     teamBranches: (args) => ctx.teams.branches(args || {}),
-    // The generated look: generate returns a candidate to preview; apply/toggle/clear change the saved one.
+    // The look: generate returns a candidate (v1) to preview; apply / preset (a ready-made scene) / toggle / clear change
+    // the saved one.
     teamVisualGenerate: async (args) => ({ visual: await visual().generate(args || {}) }),
     teamVisualApply: done((a) => visual().apply(a)),
+    teamVisualPreset: done((a) => visual().applyPreset(a)),
     teamVisualToggle: done((a) => visual().toggle(a)),
     teamVisualClear: done((a) => visual().clear(a)),
   };

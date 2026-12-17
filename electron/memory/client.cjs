@@ -109,6 +109,13 @@ class Memory {
     const logs = (b) => (this.log = (this.log + b).slice(-6000));
     server.stdout.on('data', logs);
     server.stderr.on('data', logs);
+    // A missing or blocked binary (ENOENT, EACCES) fails here instead of an uncaught exception in the main process.
+    let failed = false;
+    server.on('error', (e) => {
+      failed = true;
+      logs('\n' + e.message);
+      if (this.server === server) this.server = null;
+    });
     server.on('exit', () => {
       if (this.server === server) {
         this.server = null;
@@ -116,7 +123,7 @@ class Memory {
         this.client = null;
       }
     });
-    for (let i = 0; i < 100 && server.exitCode === null; i++) {
+    for (let i = 0; i < 100 && server.exitCode === null && !failed; i++) {
       try {
         if ((await fetch(url + '/healthz')).ok) {
           this.endpoint = { url, mcp: url + '/mcp', token };

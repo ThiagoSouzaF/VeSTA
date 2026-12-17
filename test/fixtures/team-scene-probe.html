@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8" />
+<title>Sonda (cena de teste)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2b3a; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<canvas id="c" width="1600" height="900"></canvas>
+<script>
+  // Test scene of the visual v3 E2E: records every message it gets (window.__log, read by Playwright through the
+  // frame), answers `ready` with seats/anchors spread along a line, draws a circle per member coloured by state.
+  window.__log = [];
+  window.__ready = null;
+  let cast = [];
+  const state = {};
+  const COLORS = { idle: '#8aa', working: '#fc4', talking: '#4cf', waiting: '#f6a' };
+  const g = document.getElementById('c').getContext('2d');
+  function draw() {
+    g.fillStyle = '#1d2b3a';
+    g.fillRect(0, 0, 1600, 900);
+    for (const m of cast) {
+      const [x, y] = window.__ready.anchors[m.id];
+      g.fillStyle = COLORS[state[m.id]] || COLORS.idle;
+      g.beginPath();
+      g.arc(x, y - 60, 70, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || typeof d !== 'object') return;
+    window.__log.push(JSON.parse(JSON.stringify(d)));
+    if (d.type === 'init') {
+      cast = d.members;
+      const n = cast.length, seats = {}, anchors = {};
+      cast.forEach((m, i) => {
+        const x = Math.round(200 + (i * 1200) / Math.max(1, n - 1));
+        seats[m.id] = { x, y: 640 + (i % 2) * 60 };
+        anchors[m.id] = [x, 520];
+      });
+      window.__ready = { seats, anchors };
+      // Junk first: the desk must ignore it.
+      parent.postMessage({ type: 'ready', seats: {} }, '*');
+      parent.postMessage('ready', '*');
+      parent.postMessage({ type: 'ready', seats, anchors }, '*');
+      draw();
+    }
+    if (d.type === 'state') {
+      state[d.id] = d.state;
+      draw();
+    }
+  });
+</script>
+</html>
