@@ -655,6 +655,7 @@ async function activityPhase() {
     await step('Atividade lists the live chats with summary counters', async () => {
       await nav('Atividade').click();
       await page.locator('h1', { hasText: 'O que está acontecendo.' }).waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('.activity-group').length === 2);
       assert.deepEqual((await groupIds()).sort(), ['act-claude', 'act-opencode']);
       assert.equal(await chip('working').innerText(), '2');
       assert.equal(await chip('subagents').innerText(), '1');
