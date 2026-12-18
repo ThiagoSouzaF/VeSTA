@@ -10,6 +10,14 @@ const { lines, json } = require('./ndjson.cjs');
 // terminal interaction of commands that belong to a running turn), so nothing could start the next turn. Both are
 // closed when the turn ends, as before; a detached command finishes unseen and the user asks again.
 const REQUEST_TIMEOUT_MS = 120000;
+// One change of Codex's fileChange item (FileUpdateChange: { path, kind: { type, move_path } }).
+const fileChange = (c) => ({
+  path: String(c?.path || ''),
+  kind: String(c?.kind?.type || c?.kind || ''),
+  movePath: c?.kind?.move_path || c?.move_path || null,
+});
+const changesText = (list) =>
+  (list || []).map((c) => (c.movePath ? c.path + ' (movido para ' + c.movePath + ')' : c.path)).join(', ');
 function runCodex(spec, ctx) {
   const child = spawn(spec.exe, spec.args, {
     cwd: ctx.cwd,
@@ -78,7 +86,11 @@ function runCodex(spec, ctx) {
         provider: 'codex',
         tool: 'edit',
         title: p.reason || 'Alterar arquivos',
-        detail: files.get(p.itemId) || p.grantRoot || '',
+        detail: changesText(files.get(p.itemId)) || p.grantRoot || '',
+        // The confined answer (ai/permissions.cjs) checks every change: a move, a delete or no known change is refused.
+        changes: files.get(p.itemId) || [],
+        // Asking to write under a whole root for the rest of the session: never granted to a confined chat.
+        grantRoot: p.grantRoot || '',
         subagent,
       });
       return reply({ decision: a.allow ? 'accept' : 'decline' });
@@ -123,8 +135,9 @@ function runCodex(spec, ctx) {
       serverRequest(m).catch(() => {});
       return;
     }
+    // Each change of a patch: its path, its kind (add/delete/update) and, for an update, where an `*** Move to:` takes it.
     if (m.method === 'item/started' && m.params?.item?.type === 'fileChange')
-      files.set(m.params.item.id, (m.params.item.changes || []).map((c) => c.path).join(', '));
+      files.set(m.params.item.id, (m.params.item.changes || []).map(fileChange));
     ctx.parse.accept(m);
     if (m.method === 'turn/completed' && m.params?.threadId === threadId) {
       finished = true;
@@ -179,4 +192,4 @@ function runCodex(spec, ctx) {
     },
   };
 }
-module.exports = { runCodex };
+module.exports = { runCodex, fileChange, changesText };

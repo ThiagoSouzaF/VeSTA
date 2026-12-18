@@ -6,6 +6,15 @@ const { QUEST_SERVER, memoryServer, mcpTools } = require('./mcp-servers.cjs');
 
 // What the quest's own chat may never do in Claude (it acts on the quest through vesta-quest only).
 const LEAD_DENIED_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor'];
+// A confined chat (chat.confine: a hidden chat that edits only its own folder, e.g. the scene generation): edits go
+// through VeSTA's own answer (ai/permissions.cjs confinedAnswer: only <folder>/scene.html), nothing runs commands or
+// reaches the web, no MCP server is attached, and no configuration of the folder itself is loaded (Claude
+// --setting-sources user + --strict-mcp-config; OpenCode OPENCODE_DISABLE_PROJECT_CONFIG), on top of the folder being
+// wiped of everything but scene.html before each turn (teams/scene-gen.cjs).
+// Known limit (Codex): its read-only sandbox does not ask before READING; the app-server has no approval policy that
+// covers every command (`untrusted` still runs the ones it deems safe, like reading a file), so a confined Codex can
+// read files the Windows user can read. Writes, the network and commands that need more than reading are refused.
+const CONFINED_DENIED_TOOLS = ['Bash', 'PowerShell', 'Monitor', 'WebFetch', 'WebSearch', 'NotebookEdit', 'Task'];
 // Chat modes: 'edit' = full access, 'ask' = the agent asks the user before acting, 'read' = consultation only.
 const MODES = ['ask', 'edit', 'read'];
 const modeOf = (chat) => (MODES.includes(chat.mode) ? chat.mode : 'edit');
@@ -20,12 +29,17 @@ const codexEffort = (e) => (e === 'max' ? 'xhigh' : e);
 function command(chat, exe, endpoint, { attachDir = null, extra = [] } = {}) {
   const dirs = [].concat(attachDir || []).filter((d) => fs.existsSync(d));
   const servers = [memoryServer(endpoint), ...extra].filter(Boolean);
-  if (chat.provider === 'drael') return drael.command(chat, exe, servers);
+  if (chat.provider === 'drael') {
+    if (chat.confine)
+      throw new Error('O Drael não tem como limitar a edição a uma pasta. Use Claude, Codex ou OpenCode.');
+    return drael.command(chat, exe, servers);
+  }
+  const confined = !!chat.confine;
   const mode = modeOf(chat),
-    mem = mcpTools(chat.provider, servers);
+    mem = mcpTools(chat.provider, confined ? [] : servers);
   if (chat.provider === 'codex') {
     const policy =
-      mode === 'ask'
+      confined || mode === 'ask'
         ? { approvalPolicy: 'on-request', sandbox: 'read-only' }
         : { approvalPolicy: 'never', sandbox: mode === 'edit' ? 'danger-full-access' : 'read-only' };
     return {
@@ -47,11 +61,30 @@ function command(chat, exe, endpoint, { attachDir = null, extra = [] } = {}) {
     // model itself refuse any action ("plan mode is active"), so there it runs in the default mode with every tool that
     // edits or executes denied and no prompt channel: anything not allowed (the MCP tools) is refused outright.
     const lead = mode === 'read' && servers.some((x) => x.name === QUEST_SERVER);
-    const permission = lead
-      ? ['--permission-mode', 'default', '--disallowedTools', ...LEAD_DENIED_TOOLS]
-      : mode === 'read'
-        ? ['--permission-mode', 'plan', '--permission-prompts', 'none']
-        : ['--permission-mode', mode === 'edit' ? 'bypassPermissions' : 'default', '--permission-prompt-tool', 'stdio'];
+    // Confined: every edit is asked (default mode, never acceptEdits) and answered by confinedAnswer; only the user's
+    // own settings load (a .claude/settings.json of the folder could bring hooks, a statusLine or an apiKeyHelper).
+    const permission = confined
+      ? [
+          '--permission-mode',
+          'default',
+          '--permission-prompt-tool',
+          'stdio',
+          '--setting-sources',
+          'user',
+          '--strict-mcp-config',
+          '--disallowedTools',
+          ...CONFINED_DENIED_TOOLS,
+        ]
+      : lead
+        ? ['--permission-mode', 'default', '--disallowedTools', ...LEAD_DENIED_TOOLS]
+        : mode === 'read'
+          ? ['--permission-mode', 'plan', '--permission-prompts', 'none']
+          : [
+              '--permission-mode',
+              mode === 'edit' ? 'bypassPermissions' : 'default',
+              '--permission-prompt-tool',
+              'stdio',
+            ];
     return {
       exe,
       args: [
@@ -73,8 +106,9 @@ function command(chat, exe, endpoint, { attachDir = null, extra = [] } = {}) {
       env: mem.env,
     };
   }
-  const permission =
-    mode === 'read'
+  const permission = confined
+    ? { edit: 'ask', bash: 'deny', webfetch: 'deny', websearch: 'deny', external_directory: 'deny', question: 'deny' }
+    : mode === 'read'
       ? { edit: 'deny', bash: 'deny', webfetch: 'allow', question: 'deny' }
       : mode === 'ask'
         ? { edit: 'ask', bash: 'ask', webfetch: 'ask', external_directory: 'ask', question: 'deny' }
@@ -89,10 +123,15 @@ function command(chat, exe, endpoint, { attachDir = null, extra = [] } = {}) {
   return {
     exe,
     args: ['serve', '--hostname', '127.0.0.1'],
-    env: { ...mem.env, OPENCODE_PERMISSION: JSON.stringify(permission) },
+    env: {
+      ...mem.env,
+      OPENCODE_PERMISSION: JSON.stringify(permission),
+      // Confined: the folder's opencode.json / .opencode (plugins, local MCP) are not loaded.
+      ...(confined ? { OPENCODE_DISABLE_PROJECT_CONFIG: '1' } : {}),
+    },
     model: slash > 0 ? { providerID: chat.model.slice(0, slash), modelID: chat.model.slice(slash + 1) } : null,
-    agent: mode === 'read' ? 'plan' : chat.agent || 'build',
+    agent: confined ? 'build' : mode === 'read' ? 'plan' : chat.agent || 'build',
     resume: chat.sessionId || null,
   };
 }
-module.exports = { MODES, modeOf, EFFORTS, effortOf, LEAD_DENIED_TOOLS, command };
+module.exports = { MODES, modeOf, EFFORTS, effortOf, LEAD_DENIED_TOOLS, CONFINED_DENIED_TOOLS, command };

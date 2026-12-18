@@ -19,6 +19,7 @@ const { createSystems } = require('../systems/engine.cjs');
 const { createAgentEngine } = require('../agents/engine.cjs');
 const { createTeamEngine } = require('../teams/engine.cjs');
 const { createSceneStore } = require('../teams/scenes.cjs');
+const { createSceneGenerator } = require('../teams/scene-gen.cjs');
 const { ownScene } = require('../shared/team-scene.cjs');
 const { createPlaces } = require('../places/engine.cjs');
 const { run } = require('../util/proc.cjs');
@@ -104,6 +105,8 @@ async function openServices(ctx, { electron, bus, methods }) {
   // Their scenes (visual v3): the team's own files; those of teams that are gone are removed.
   ctx.teamScenes = createSceneStore({ root: path.join(dataDir, 'team-scenes') });
   ctx.teamScenes.prune((store.state.teams || []).map((t) => t.id));
+  // The generation of a scene by an AI, in rounds checked by an offscreen render.
+  ctx.sceneGen = createSceneGenerator(ctx);
   ctx.teams.startClock();
   bus.subscribe((event) => event.type === 'chat-done' && ctx.teams.onChatDone(event));
   // Refining a skill or an agent: a chat with the person, proposals that wait for a yes, versions that come back.

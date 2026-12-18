@@ -1,10 +1,10 @@
-// Visual das Equipes: the structural check of the AI's art, the request, the generation with a fake AI, and the renderer's
+// Visual das Equipes (v1 art, saved before; no longer generated): the structural check of the art, the saved look, the renderer's
 // pure side (data URL per state, state mapping, where a wire meets a sprite).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const V = require('../electron/shared/team-visual.cjs');
 const T = require('../electron/shared/teams.cjs');
-const { createTeamVisual, buildPrompt, SKELETON } = require('../electron/teams/visual.cjs');
+const { createTeamVisual } = require('../electron/teams/visual.cjs');
 const { teamMethods } = require('../electron/teams/methods.cjs');
 const fixture = require('./fixtures/team-visual-cyberpunk.json');
 
@@ -29,7 +29,6 @@ test('validateVisual accepts the cyberpunk fixture and returns a clean copy', ()
     undefined,
     'only the contract fields'
   );
-  assert.equal(V.validateVisual(SKELETON, ['voce']).ok, true, 'the skeleton of the request is itself valid');
 });
 
 test('validateVisual refuses dangerous art', () => {
@@ -99,111 +98,28 @@ const team = () => ({
   ],
 });
 
-test('buildPrompt carries the names, roles, contract, example and the request', () => {
-  const p = buildPrompt(team(), 'gere um visual cyberpunk');
-  for (const s of ['Líder', 'planeja e junta o trabalho', 'Dev', 'implementa as tarefas', 'Revisor', 'revisa o código'])
-    assert.ok(p.includes(s), s);
-  assert.match(p, /PEDIDO DA PESSOA: gere um visual cyberpunk/);
-  assert.match(p, /- voce: Você, a pessoa/);
-  assert.match(p, /ids permitidos em "agents": lider, dev, revisor, voce/);
-  assert.match(p, /viewBox=\\"0 0 1600 900\\"/);
-  assert.match(p, /data-state="working"/);
-  assert.match(p, /SOMENTE com um JSON/);
-  assert.match(p, /EXEMPLO MÍNIMO VÁLIDO/);
-  assert.ok(!/RECUSADA/.test(p));
-  assert.match(buildPrompt(team(), 'x', ['agents.dev.sprite: falta o grupo']), /RECUSADA[\s\S]*falta o grupo/);
-});
-
-// A fake ctx: the store, and an asker that plays the replies in order.
-function setup(replies, over = {}) {
+// A fake ctx: the store and the saved look of a v1 art (no longer generated, still shown and switched).
+function setup() {
   const t = team();
   const saved = [];
-  const asked = [];
   const ctx = {
     store: { state: { teams: [t] }, save: () => saved.push(1) },
     sync: () => saved.push('sync'),
     state: () => ({ teams: [t] }),
-    refineAsker: {
-      ask: async (opts, text) => {
-        asked.push({ opts, text });
-        const r = replies.shift();
-        if (r instanceof Error) throw r;
-        return r;
-      },
-    },
   };
-  return { t, ctx, asked, saved, visual: createTeamVisual(ctx, { now: () => 1000, ...over }) };
+  return { t, saved, visual: createTeamVisual(ctx, { now: () => 1000 }) };
 }
-const reply = (art) => '```json\n' + JSON.stringify(art) + '\n```';
 
-test('generate: the AI answers well, a candidate comes back and nothing is saved yet', async () => {
-  const { t, visual, asked } = setup([reply(fixture)]);
-  const v = await visual.generate({ id: 't1', provider: 'claude', model: 'm', prompt: 'cyberpunk' });
-  assert.equal(v.art.name, 'Cyberpunk');
-  assert.equal(v.prompt, 'cyberpunk');
-  assert.equal(v.createdAt, 1000);
-  assert.equal(t.visual, undefined);
-  assert.equal(asked.length, 1);
-  assert.deepEqual(asked[0].opts, { provider: 'claude', model: 'm', projectId: 'p1', title: 'Visual da equipe' });
-  await assert.rejects(visual.generate({ id: 't1', provider: 'claude', prompt: ' ' }), /pedido/);
-  await assert.rejects(visual.generate({ id: 'nao', provider: 'claude', prompt: 'x' }), /Equipe não encontrada/);
-});
-
-test('generate: a refused answer gets one more try with the errors', async () => {
-  const bad = poison('<script>1</script>');
-  const { visual, asked } = setup(['sem JSON nenhum', reply(fixture)]);
-  const v = await visual.generate({ id: 't1', provider: 'claude', prompt: 'cyberpunk' });
-  assert.equal(v.art.name, 'Cyberpunk');
-  assert.equal(asked.length, 2);
-  assert.match(asked[1].text, /RECUSADA[\s\S]*JSON/);
-  const second = setup([reply(bad), reply(fixture)]);
-  await second.visual.generate({ id: 't1', provider: 'claude', prompt: 'cyberpunk' });
-  assert.match(second.asked[1].text, /RECUSADA[\s\S]*script/);
-});
-
-test('generate: two refusals give a friendly error and the previous look stays', async () => {
-  const bad = poison('<script>1</script>');
-  const { t, visual, asked } = setup([reply(bad), reply(bad)]);
-  t.visual = { enabled: true, art: fixture, prompt: 'antes' };
-  await assert.rejects(
-    visual.generate({ id: 't1', provider: 'claude', prompt: 'cyberpunk' }),
-    /não conseguiu gerar uma arte válida.*script.*mantido/
-  );
-  assert.equal(asked.length, 2);
-  assert.equal(t.visual.prompt, 'antes');
-  // The AI itself failing is not retried and not swallowed.
-  const down = setup([new Error('IA fora do ar')]);
-  await assert.rejects(down.visual.generate({ id: 't1', provider: 'claude', prompt: 'x' }), /fora do ar/);
-});
-
-test('generate: one at a time per team', async () => {
-  let release;
-  const { ctx, visual } = setup([]);
-  ctx.refineAsker.ask = () => new Promise((r) => (release = () => r(reply(fixture))));
-  const first = visual.generate({ id: 't1', provider: 'claude', prompt: 'a' });
-  await assert.rejects(visual.generate({ id: 't1', provider: 'claude', prompt: 'b' }), /Já tem um visual/);
-  release();
-  await first;
-  const again = visual.generate({ id: 't1', provider: 'claude', prompt: 'c' });
-  release();
-  await again;
-});
-
-test('apply / toggle / clear, and the screen is not trusted with the art', async () => {
-  const { t, visual, saved } = setup([reply(fixture)]);
-  const cand = await visual.generate({ id: 't1', provider: 'claude', model: '', prompt: 'cyberpunk' });
-  visual.apply({ id: 't1', visual: cand });
-  assert.equal(t.visual.enabled, true);
-  assert.equal(t.visual.art.name, 'Cyberpunk');
-  assert.equal(t.visual.provider, 'claude');
-  assert.ok(saved.length >= 2, 'saved and synced');
+test('a v1 art saved before: toggle / clear keep working; no v1 generation is left', () => {
+  const { t, visual, saved } = setup();
+  t.visual = { prompt: 'cyberpunk', provider: 'claude', createdAt: 1, art: fixture, enabled: true };
+  assert.deepEqual(Object.keys(visual).sort(), ['applyPreset', 'applyScene', 'clear', 'toggle']);
   visual.toggle({ id: 't1', enabled: false });
   assert.equal(t.visual.enabled, false);
+  assert.equal(t.visual.art.name, 'Cyberpunk', 'the art is kept');
   visual.toggle({ id: 't1', enabled: true });
   assert.equal(t.visual.enabled, true);
-  assert.throws(() => visual.apply({ id: 't1', visual: { ...cand, art: poison('<script>1</script>') } }), /validação/);
-  assert.equal(t.visual.art.name, 'Cyberpunk', 'a refused art changes nothing');
-  assert.throws(() => visual.apply({ id: 't1', visual: { art: null } }), /validação/);
+  assert.ok(saved.length >= 2, 'saved and synced');
   visual.clear({ id: 't1' });
   assert.equal(t.visual, undefined);
   assert.throws(() => visual.toggle({ id: 't1', enabled: true }), /ainda não tem/);
@@ -215,19 +131,28 @@ test('apply / toggle / clear, and the screen is not trusted with the art', async
   assert.equal(saved2.visual.enabled, true);
 });
 
-test('teamMethods exposes the four visual methods over an injected service', async () => {
+test('teamMethods: the saved look and the scene generation over injected services', async () => {
   const calls = [];
-  const fake = Object.fromEntries(
-    ['generate', 'apply', 'toggle', 'clear'].map((k) => [k, async (a) => (calls.push([k, a]), { k })])
+  const fake = (keys) => Object.fromEntries(keys.map((k) => [k, (a) => (calls.push([k, a]), { k })]));
+  const m = teamMethods(
+    { state: () => ({ ok: 1 }) },
+    {
+      visual: fake(['applyPreset', 'toggle', 'clear']),
+      sceneGen: fake(['start', 'status', 'cancel', 'discard', 'apply']),
+    }
   );
-  const m = teamMethods({ state: () => ({ ok: 1 }) }, { visual: fake });
-  assert.deepEqual(await m.teamVisualGenerate({ id: 'a' }), { visual: { k: 'generate' } });
-  assert.deepEqual(await m.teamVisualApply({ id: 'a' }), { ok: 1 });
+  assert.equal(m.teamVisualGenerate, undefined, 'the v1 generation is gone');
+  assert.equal(m.teamVisualApply, undefined);
   assert.deepEqual(await m.teamVisualToggle({ id: 'a', enabled: true }), { ok: 1 });
   assert.deepEqual(await m.teamVisualClear({ id: 'a' }), { ok: 1 });
+  assert.deepEqual(m.teamSceneGenStart({ id: 'a' }), { gen: { k: 'start' } });
+  assert.deepEqual(m.teamSceneGenStatus({ id: 'a' }), { gen: { k: 'status' } });
+  assert.deepEqual(m.teamSceneGenCancel({ id: 'a' }), { cancelled: { k: 'cancel' } });
+  assert.deepEqual(m.teamSceneGenDiscard({ id: 'a' }), { discarded: { k: 'discard' } });
+  assert.deepEqual(await m.teamSceneGenApply({ id: 'a' }), { ok: 1 });
   assert.deepEqual(
     calls.map((c) => c[0]),
-    ['generate', 'apply', 'toggle', 'clear']
+    ['toggle', 'clear', 'start', 'status', 'cancel', 'discard', 'apply']
   );
 });
 

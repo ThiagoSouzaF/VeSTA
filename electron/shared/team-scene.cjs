@@ -91,6 +91,10 @@ function sceneUrl(teamId, v) {
     : 'vesta-scene://team/' + encodeURIComponent(teamId) + '?v=' + s.rev;
 }
 
+// A draft of the generation (teams/scene-gen.cjs), served from memory while it exists.
+const DRAFT = /^[a-f0-9]{32}$/;
+const draftUrl = (token) => (DRAFT.test(String(token)) ? 'vesta-scene://draft/' + token : null);
+
 // ---- what the scene says ---------------------------------------------------------------------------------------
 const inRange = (n, max) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max;
 const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -168,6 +172,7 @@ module.exports = {
   isScene,
   ownScene,
   sceneUrl,
+  draftUrl,
   readSceneMessage,
   rateGate,
   sceneState,

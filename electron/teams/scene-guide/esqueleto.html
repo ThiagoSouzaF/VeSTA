@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Cena nova</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#1b1d26}canvas{display:block;width:100vw;height:100vh}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Esqueleto mínimo que segue o protocolo (1-PROTOCOLO.md): troque tudo pela cena de verdade.
+const W = 1600, H = 900;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let members = [], state = {}, seats = {}, anchors = {}, paused = false, raf = 0;
+function fit() {
+  const d = devicePixelRatio || 1;
+  cv.width = innerWidth * d; cv.height = innerHeight * d;
+  const k = Math.max(cv.width / W, cv.height / H);
+  g.setTransform(k, 0, 0, k, (cv.width - W * k) / 2, (cv.height - H * k) / 2);
+}
+addEventListener('resize', fit);
+function layout() {
+  const n = members.length;
+  members.forEach((m, i) => {
+    const x = Math.round(W * (i + 1) / (n + 1)), y = m.id === 'voce' ? 560 : 500;
+    anchors[m.id] = [x, y];
+    seats[m.id] = { x, y: y + 130 };
+  });
+}
+function draw(t) {
+  g.fillStyle = '#1b1d26'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#2a2e3d'; g.fillRect(0, 620, W, 280);
+  for (const m of members) {
+    const [x, y] = anchors[m.id], s = state[m.id] || 'idle';
+    const b = Math.sin(t / 700 + x) * 3 + (s === 'working' ? Math.sin(t / 90) * 2 : 0);
+    g.fillStyle = m.id === 'voce' ? '#e0a458' : '#6c8cd5';
+    g.beginPath(); g.ellipse(x, y + 10 + b, 46, 60, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f1d3b3';
+    g.beginPath(); g.arc(x, y - 70 + b, 34, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3b2f2f'; g.fillRect(x - 70, y + 60, 140, 24);
+  }
+}
+function loop(t) { draw(t); raf = paused ? 0 : requestAnimationFrame(loop); }
+addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.type === 'init') {
+    members = d.members || []; layout(); fit();
+    raf = requestAnimationFrame(loop);
+    parent.postMessage({ type: 'ready', seats, anchors }, '*');
+  } else if (d.type === 'state') state[d.id] = d.state;
+  else if (d.type === 'pause') { paused = true; cancelAnimationFrame(raf); raf = 0; }
+  else if (d.type === 'resume' && paused) { paused = false; raf = requestAnimationFrame(loop); }
+});
+</script>
+</body>
+</html>

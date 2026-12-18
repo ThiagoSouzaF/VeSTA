@@ -67,6 +67,8 @@ function fixture() {
   fs.mkdirSync(path.join(skill, 'files'), { recursive: true });
   fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: revisar\n---\n\nRevise.');
   fs.writeFileSync(path.join(skill, 'files', 'guia.md'), '# Guia');
+  fs.mkdirSync(path.join(dataDir, 'team-scenes'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'team-scenes', 't1.html'), '<!doctype html><p>cena</p>');
   const memory = {
     profile: async () => [{ path: 'profile/habits/idioma.md', category: 'habits', statement: 'Respostas curtas.' }],
     backupTo: async (file) => fs.writeFileSync(file, 'TARBALL'),
@@ -114,7 +116,15 @@ test('createBackup: one .zip with readable conversations, preferences and memory
   assert.ok(
     names.includes('restaurar/skills/revisar/SKILL.md') && names.includes('restaurar/skills/revisar/files/guia.md')
   );
-  assert.deepEqual(manifest.counts, { chats: 2, wikiPages: 2, attachments: 1, skills: 1, profile: 1 });
+  assert.ok(names.includes('restaurar/cenas-equipes/t1.html'), "a team's own scene goes too");
+  assert.deepEqual(manifest.counts, {
+    chats: 2,
+    wikiPages: 2,
+    attachments: 1,
+    skills: 1,
+    teamScenes: 1,
+    profile: 1,
+  });
   assert.equal(manifest.memory, true);
   assert.match(text(e, 'LEIA-ME.md'), /2 conversas em Markdown/);
 });
@@ -184,6 +194,8 @@ test('restore: staged from the zip, applied at start keeping this computer’s p
   );
   fs.mkdirSync(path.join(target, 'attachments', 'velho'), { recursive: true });
   fs.mkdirSync(path.join(target, 'skills', 'velha'), { recursive: true });
+  fs.mkdirSync(path.join(target, 'team-scenes'), { recursive: true });
+  fs.writeFileSync(path.join(target, 'team-scenes', 'velha.html'), 'x');
   const manifest = B.stageRestore(r.file, target);
   assert.equal(manifest.counts.chats, 2);
   assert.ok(fs.existsSync(path.join(target, 'restore-pending', 'pronto.json')));
@@ -209,6 +221,8 @@ test('restore: staged from the zip, applied at start keeping this computer’s p
   assert.ok(fs.existsSync(path.join(target, 'attachments.antes-de-restaurar', 'velho')));
   assert.ok(fs.existsSync(path.join(target, 'skills', 'revisar', 'files', 'guia.md')));
   assert.ok(fs.existsSync(path.join(target, 'skills.antes-de-restaurar', 'velha')));
+  assert.equal(fs.readFileSync(path.join(target, 'team-scenes', 't1.html'), 'utf8'), '<!doctype html><p>cena</p>');
+  assert.ok(fs.existsSync(path.join(target, 'team-scenes.antes-de-restaurar', 'velha.html')));
   assert.ok(!fs.existsSync(path.join(target, 'restore-pending')));
   // Nothing pending: nothing happens.
   assert.equal(await B.applyPendingRestore(target, { exe: 'x', run: () => assert.fail('no restore') }), null);

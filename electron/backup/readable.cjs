@@ -119,7 +119,7 @@ Tudo aqui abre em qualquer editor de texto, sem o VeSTA:
 - **preferencias.md** — como você gosta de trabalhar: o que as IAs aprenderam e o que você escreveu.
 - **memoria-ia/** — ${manifest.counts.wikiPages} páginas do AI Memory (resumos de sessões, decisões, regras e armadilhas), por projeto.
 
-A pasta **restaurar/** serve para o VeSTA voltar a este ponto: em Preferências → Backup → "Restaurar de um backup",
+A pasta **restaurar/** serve para o VeSTA voltar a este ponto (inclui anexos, skills e as cenas geradas das equipes): em Preferências → Backup → "Restaurar de um backup",
 escolha este .zip. O pareamento do celular não vai no backup (pareie de novo depois de restaurar).
 ${manifest.memoryError ? '\n> A memória (AI Memory) não respondeu durante este backup: ' + manifest.memoryError + '\n' : ''}`;
 }

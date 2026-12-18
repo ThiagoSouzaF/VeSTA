@@ -12,6 +12,7 @@ const A = require('../attachments/rules.cjs');
 const follow = require('./follow.cjs');
 const turnContext = require('./turn-context.cjs');
 const SY = require('../shared/systems.cjs');
+const { confinedAnswer } = require('../ai/permissions.cjs');
 
 const newAssistant = (chat, extra = {}) => ({
   id: randomUUID(),
@@ -320,7 +321,8 @@ async function send(ctx, { chatId, text, attachments: ids, brief }) {
       // A Skill System VeSTA ships: its commands on PATH, its settings and the judge it calls (systems/runtime.cjs).
       if (system) ctx.systems.chatEnv(chat, env);
       session.parse = providers.parser(chat.provider, route);
-      // Permission requests (the agent's and its subagents') wait for the user's answer in the chat.
+      // Permission requests (the agent's and its subagents') wait for the user's answer in the chat; a confined hidden
+      // chat answers them itself (only its folder's scene.html can be written).
       const run = drivers.start(chat.provider, spec, {
         cwd,
         env,
@@ -328,7 +330,8 @@ async function send(ctx, { chatId, text, attachments: ids, brief }) {
         attachments: atts,
         parse: session.parse,
         version: app.getVersion(),
-        ask: (request) => permissions.ask(chatId, request),
+        ask: (request) =>
+          chat.confine ? Promise.resolve(confinedAnswer(cwd, request)) : permissions.ask(chatId, request),
         // Following (Claude): the process stays alive while background commands run.
         follow: {
           allow: (list) =>

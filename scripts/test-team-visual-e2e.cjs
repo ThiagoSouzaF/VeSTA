@@ -1,12 +1,11 @@
-// E2E (Electron offscreen, fake AI): the generated look of a team ("Visual"), v1 art (scenery + SVG sprites); the
-// scenes (v3) have their own E2E, test-team-scene-e2e.cjs.
-//   1. a team from the form; "Visual" opens the dialog; an invalid answer (twice) shows the warning and keeps the classic desk
-//   2. a valid answer (the fixture): preview, "Aplicar": the scenery and the sprites are <img>, the classic cards are gone
+// E2E (Electron offscreen, no AI): a v1 art saved before (scenery + SVG sprites) keeps working on the desk, though it is
+// no longer generated (the scenes, v3, have their own E2E: test-team-scene-e2e.cjs and test-team-scene-gen-e2e.cjs).
+//   1. a team from the form; "Visual" has no v1 generation left
+//   2. the saved art (the fixture): the scenery and the sprites are <img>, the classic cards are gone
 //   3. the wires meet the sprites' anchors; team messages still travel (packet, hot wire); the sprite state follows
 //      the agent (working / talking)
 //   4. a sprite that does not load falls back to its classic card only
 //   5. Clássico / Gerado persists; Tinta and Papel captures
-// The fake AI answers the "Visual" request (the hidden refine chat) from the fixture; nothing real is called.
 // Needs a fresh `npm run build`. Usage: node scripts/test-team-visual-e2e.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs'),
@@ -57,46 +56,22 @@ const step = async (name, fn) => {
     const page = await mainWindow(app);
     await page.setViewportSize({ width: 1500, height: 920 });
     await page.waitForSelector('.loading', { state: 'detached' });
-    // The fake AI: a "Visual" request is answered from a queue ('fixture', 'bad', 'garbage'); anything else is idle chatter.
-    await app.evaluate(
-      (_, { dir, fixture }) => {
-        const fsx = process.mainModule.require('node:fs');
-        const main = process.mainModule.require(dir + '/main.cjs');
-        const drivers = process.mainModule.require(dir + '/ai/drivers.cjs');
-        const ctx = main.ctx;
-        for (const p of ['codex', 'opencode', 'drael']) ctx.integrations[p] = { installed: false };
-        ctx.integrations.claude = { installed: true, exe: 'fake-claude.exe', models: [] };
-        globalThis.__asked = [];
-        globalThis.__queue = [];
-        const answer = (kind) => {
-          if (kind === 'garbage') return 'Claro! Aqui vai um visual lindo, mas esqueci o JSON.';
-          const a = JSON.parse(fsx.readFileSync(fixture, 'utf8'));
-          if (kind === 'bad') a.background = a.background.replace('</svg>', '<script>alert(1)</script></svg>');
-          return '```json\n' + JSON.stringify(a) + '\n```';
-        };
-        drivers.start = (provider, spec, c) => {
-          const done = {};
-          setTimeout(() => {
-            let text = 'Nada a fazer.';
-            if (/PEDIDO DA PESSOA/.test(c.prompt)) {
-              globalThis.__asked.push(c.prompt);
-              text = answer(globalThis.__queue.shift() || 'garbage');
-            }
-            c.parse.accept({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
-            c.parse.accept({
-              type: 'result',
-              result: text,
-              num_turns: 1,
-              usage: { input_tokens: 100, output_tokens: 100 },
-            });
-            done.resolve({ code: 0, stderr: '' });
-          }, 400);
-          return { done: new Promise((r) => (done.resolve = r)), stop() {} };
-        };
-      },
-      { dir: electronDir, fixture }
-    );
-    const queue = (...kinds) => app.evaluate((_, k) => globalThis.__queue.push(...k), kinds);
+    // The v1 art as it was saved before (checked like the renderer checks it).
+    const seed = () =>
+      app.evaluate(
+        (_, { dir, fixture }) => {
+          const fsx = process.mainModule.require('node:fs');
+          const V = process.mainModule.require(dir + '/shared/team-visual.cjs');
+          const ctx = process.mainModule.require(dir + '/main.cjs').ctx;
+          const t = ctx.store.state.teams[0];
+          const ids = [...t.members.map((m) => m.id), 'voce'];
+          const art = V.validateVisual(JSON.parse(fsx.readFileSync(fixture, 'utf8')), ids).art;
+          t.visual = { prompt: 'cyberpunk', provider: 'claude', model: '', createdAt: Date.now(), art, enabled: true };
+          ctx.store.save();
+          ctx.sync();
+        },
+        { dir: electronDir, fixture }
+      );
     const state = () => page.evaluate(async () => (await window.vesta.call('bootstrap')).state);
     const team = async () => (await state()).teams[0];
     const shot = async (name) => {
@@ -148,7 +123,7 @@ const step = async (name, fn) => {
         document.querySelectorAll('.team-sprite').forEach(note);
       });
 
-    await step('a new team and the Visual dialog; an invalid answer keeps the classic desk', async () => {
+    await step('a new team; the Visual dialog has no v1 generation left', async () => {
       await page.locator('.rail-item').filter({ hasText: 'Equipes' }).click();
       await page.getByRole('button', { name: 'Montar a primeira equipe' }).click();
       await page.locator('.team-field').filter({ hasText: 'NOME' }).locator('input').fill('Equipe do site');
@@ -162,39 +137,18 @@ const step = async (name, fn) => {
       const dialog = page.locator('.team-visual');
       await dialog.waitFor();
       assert.equal(await dialog.locator('[data-mode]').count(), 0, 'no Clássico/Gerado before there is a look');
-      // The v1 generation waits, collapsed, in the "Gerar com IA" slot (the ready-made scenes come first).
-      await dialog.locator('details[data-slot="generate"] summary').click();
-      await dialog.getByLabel('Pedido do visual').fill('gere um visual cyberpunk pra minha equipe');
-      await queue('bad', 'bad');
-      await dialog.locator('[data-action="visual-generate"]').click();
-      await dialog.locator('[data-action="visual-cancel"]').waitFor();
-      await dialog.locator('[data-visual="error"]').waitFor({ timeout: 25000 });
-      assert.match(await dialog.locator('[data-visual="error"]').innerText(), /não conseguiu gerar uma arte válida/);
-      assert.equal(await dialog.locator('.team-art-preview').count(), 0);
-      const asked = await app.evaluate(() => globalThis.__asked);
-      assert.equal(asked.length, 2, 'one more try');
-      assert.match(asked[1], /RECUSADA[\s\S]*script/);
-      for (const s of ['Líder', 'Dev', 'Revisor', 'planeja, distribui e junta o trabalho', 'cyberpunk'])
-        assert.ok(asked[0].includes(s), 'the request carries ' + s);
-      assert.equal((await team()).visual, undefined, 'nothing saved');
-      assert.equal((await state()).chats.filter((c) => c.refineRun).length, 0, 'the hidden chats went');
-      await shot('1-recusada');
+      assert.equal(await dialog.getByLabel('Pedido do visual').count(), 0, 'the v1 request is gone');
+      assert.equal(await dialog.getByLabel('Pedido da cena').count(), 1, 'the scene generation took its place');
+      await shot('1-dialogo');
     });
 
-    await step('a valid answer: preview, then Aplicar draws scenery and sprites as <img>', async () => {
+    await step('a v1 art saved before: scenery and sprites as <img>', async () => {
       const dialog = page.locator('.team-visual');
-      await queue('fixture');
-      await dialog.locator('[data-action="visual-generate"]').click();
-      await dialog.locator('.team-art-preview').waitFor({ timeout: 25000 });
-      assert.equal(await dialog.locator('.team-art-preview img').count(), 5, 'scenery + 4 sprites');
-      assert.equal(await dialog.locator('[data-visual="error"]').count(), 0);
-      await shot('2-previa');
-      await dialog.locator('[data-action="visual-apply"]').click();
+      await seed();
       await dialog.locator('[data-mode="generated"].on').waitFor();
       const t = await team();
       assert.equal(t.visual.enabled, true);
       assert.equal(t.visual.art.name, 'Cyberpunk');
-      assert.equal(t.visual.provider, 'claude');
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });
       await page.locator('.team-stage[data-art="on"]').waitFor();
@@ -319,8 +273,9 @@ const step = async (name, fn) => {
       await shot('6-mesa-gerada-papel');
       await page.locator('[data-action="visual"]').click();
       await page.locator('.team-visual [data-mode="classic"]').click();
-      await page.keyboard.press('Escape');
       await page.locator('.team-stage[data-art="off"]').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.team-visual').waitFor({ state: 'detached' });
       await shot('7-classica-papel');
       await page.locator('[data-action="visual"]').click();
       await page.locator('.team-visual [data-action="visual-clear"]').click();

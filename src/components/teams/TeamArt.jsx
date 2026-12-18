@@ -1,5 +1,5 @@
 // The generated look of a team, drawn on the desk: the scenery and one sprite per agent as <img> with data: URLs (never
-// injected as markup). The pieces here are shared by the desk (TeamStage) and the preview of the dialog (TeamVisual).
+// injected as markup). A v1 art saved before keeps working; it is no longer generated (the scenes are: scene-gen).
 import { useMemo } from 'react';
 import { HUMAN } from '../../lib/teams';
 import { STATES, activeVisual, prepareArt } from '../../lib/teamVisual';
@@ -37,31 +37,3 @@ export const artVars = (p) => ({
   '--art-wire-hot': p.wireHot,
   '--art-packet': p.packet,
 });
-
-// A still preview of a candidate: the scenery and the sprites where the members sit on the desk.
-export function ArtPreview({ team, visual }) {
-  const ids = [HUMAN, ...team.members.map((m) => m.id)];
-  const { visual: made } = useMemo(() => {
-    const agents = Object.fromEntries(Object.entries(visual.art.agents).filter(([id]) => ids.includes(id)));
-    const r = prepareArt({ ...visual.art, agents }, ids, sanitizeArt);
-    return { visual: r.ok ? r.visual : null };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- per candidate
-  }, [visual]);
-  if (!made) return <p className="team-visual-error">A arte gerada não passou na verificação.</p>;
-  const at = (id) => (id === HUMAN ? { x: 0.5, y: 0.14 } : team.members.find((m) => m.id === id) || { x: 0.5, y: 0.5 });
-  return (
-    <div className="team-art-preview" data-art="preview" style={artVars(made.palette)}>
-      <img className="team-art-bg" alt="" src={made.background} />
-      {Object.entries(made.agents).map(([id, a]) => (
-        <img
-          key={id}
-          className="team-art-still"
-          data-agent={id}
-          alt=""
-          src={a.urls.idle}
-          style={{ left: at(id).x * 100 + '%', top: at(id).y * 100 + '%' }}
-        />
-      ))}
-    </div>
-  );
-}

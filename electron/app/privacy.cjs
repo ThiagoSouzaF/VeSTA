@@ -73,9 +73,10 @@ function hardenSession(session) {
   session.setPermissionCheckHandler((_wc, permission, _origin, details) => permitted(permission, details, true));
 }
 
-// Copies VeSTA made in the temp folder and removes on exit (the Drael credentials of a run, a downloaded installer).
+// Copies VeSTA made in the temp folder and removes on exit (the Drael credentials of a run, a downloaded installer, the
+// work folder of a scene generation).
 // A crash leaves them behind: at the next start, the ones older than an hour are removed (only these prefixes).
-const TEMP_PREFIXES = ['vesta-drael-', 'vesta-update-', 'vesta-voice-'];
+const TEMP_PREFIXES = ['vesta-drael-', 'vesta-update-', 'vesta-voice-', 'vesta-scene-gen-'];
 function sweepTemp({ dir = os.tmpdir(), now = Date.now(), maxAgeMs = 3600e3 } = {}) {
   let removed = 0;
   for (const name of fs.readdirSync(dir)) {

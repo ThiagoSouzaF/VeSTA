@@ -202,8 +202,11 @@ const launch = () =>
         thumbs.every((w) => w > 0),
         'thumbnails load: ' + thumbs
       );
-      assert.equal(await dialog.locator('details[data-slot="generate"]').count(), 1, 'the slot of "Gerar com IA"');
-      assert.equal(await dialog.locator('[data-action="visual-generate"]').isVisible(), false, 'collapsed');
+      assert.equal(
+        await dialog.locator('[data-slot="generate"]').count(),
+        1,
+        '"Gerar com IA" (test-team-scene-gen-e2e)'
+      );
       await page.screenshot({ path: path.join(evidence, '0-dialogo.png') });
       if (shotsOut) fs.copyFileSync(path.join(evidence, '0-dialogo.png'), path.join(shotsOut, '0-dialogo.png'));
       await dialog.locator('[data-preset="manga"]').click();

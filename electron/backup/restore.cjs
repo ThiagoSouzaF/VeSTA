@@ -116,18 +116,24 @@ async function applyPendingRestore(dataDir, { exe, stopMemory = async () => {}, 
   } catch (e) {
     errors.push('anexos: ' + e.message);
   }
-  // Skills: same as the attachments (a backup without skills leaves the current library in place).
-  const skillsIn = path.join(dir, 'skills'),
-    skills = path.join(dataDir, 'skills'),
-    skillsBefore = path.join(dataDir, 'skills.antes-de-restaurar');
-  try {
-    if (fs.existsSync(skillsIn)) {
-      fs.rmSync(skillsBefore, { recursive: true, force: true });
-      if (fs.existsSync(skills)) fs.renameSync(skills, skillsBefore);
-      fs.renameSync(skillsIn, skills);
+  // Skills and the teams' scenes: like the attachments, but a backup without them leaves the current folder in place
+  // (a team whose scene file is missing falls back to the classic desk; files of teams that are gone are pruned).
+  for (const [from, to, label] of [
+    ['skills', 'skills', 'skills'],
+    ['cenas-equipes', 'team-scenes', 'cenas das equipes'],
+  ]) {
+    const incoming = path.join(dir, from),
+      current = path.join(dataDir, to),
+      before = path.join(dataDir, to + '.antes-de-restaurar');
+    try {
+      if (fs.existsSync(incoming)) {
+        fs.rmSync(before, { recursive: true, force: true });
+        if (fs.existsSync(current)) fs.renameSync(current, before);
+        fs.renameSync(incoming, current);
+      }
+    } catch (e) {
+      errors.push(label + ': ' + e.message);
     }
-  } catch (e) {
-    errors.push('skills: ' + e.message);
   }
   fs.rmSync(dir, { recursive: true, force: true });
   return { at: Date.now(), from, createdAt: manifest?.createdAt || 0, errors };

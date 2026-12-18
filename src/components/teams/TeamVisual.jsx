@@ -1,9 +1,9 @@
 // "Visual": the look of the team's desk. Ready-made styles (free scenes, visual v3) apply at once, without an AI; the
-// saved look switches between Clássico and Gerado or goes. "Gerar com IA" is the slot for the generation (still the
-// v1 art for now: TeamVisualGenerate). Nothing here draws a scene: the desk does (TeamScene).
-import { useEffect, useState } from 'react';
+// saved look switches between Clássico and Gerado or goes. "Gerar com IA" makes a scene of the team's own in rounds
+// (TeamSceneGenerate). The desk draws the scene (TeamScene); here only the candidate's preview.
+import { useLayoutEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
-import { TeamVisualGenerate } from './TeamVisualGenerate';
+import { TeamSceneGenerate } from './TeamSceneGenerate';
 import { useTeamArt } from './TeamArt';
 import { PRESETS, normalizeSceneVisual } from '../../lib/teamScene';
 import { SCENE_THUMBS } from '../../lib/sceneThumbs';
@@ -11,7 +11,8 @@ import { SCENE_THUMBS } from '../../lib/sceneThumbs';
 export function TeamVisual({ team, integrations = {}, call, setData, notify, onClose }) {
   const [error, setError] = useState('');
   const { warn } = useTeamArt(team);
-  useEffect(() => {
+  // Attached at commit (not after paint): an Escape right after the dialog opens or re-renders still closes it.
+  useLayoutEffect(() => {
     const esc = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
@@ -97,10 +98,17 @@ export function TeamVisual({ team, integrations = {}, call, setData, notify, onC
           </div>
         </section>
 
-        <details className="team-visual-gen" data-slot="generate">
-          <summary>Gerar com IA</summary>
-          <TeamVisualGenerate team={team} integrations={integrations} call={call} change={change} setError={setError} />
-        </details>
+        <section className="team-visual-gen team-visual-presets" data-slot="generate" aria-label="Gerar com IA">
+          <h3>Gerar com IA</h3>
+          <TeamSceneGenerate
+            team={team}
+            integrations={integrations}
+            call={call}
+            setData={setData}
+            notify={notify}
+            setError={setError}
+          />
+        </section>
 
         {error && (
           <p className="team-visual-error" role="alert" data-visual="error">

@@ -8,6 +8,18 @@ const A = require('../../attachments/rules.cjs');
 const { json } = require('./ndjson.cjs');
 
 const API_TIMEOUT_MS = 30000;
+// The files of an apply_patch permission (metadata.files: { filePath, type: add|update|delete|move, movePath }) in the
+// shape the confined answer checks (ai/permissions.cjs); null for a plain edit/write.
+function patchChanges(meta) {
+  if (!Array.isArray(meta?.files)) return null;
+  return meta.files.map((f) => ({
+    path: String(f?.filePath || ''),
+    kind: String(f?.type || ''),
+    movePath: f?.movePath || null,
+  }));
+}
+const changesText = (list) =>
+  list.map((c) => (c.movePath ? c.path + ' (movido para ' + c.movePath + ')' : c.path)).join(', ');
 function runOpenCode(spec, ctx) {
   let child = null,
     base = '',
@@ -61,6 +73,10 @@ function runOpenCode(spec, ctx) {
     }
     if (t === 'permission.asked' && tree.has(p.sessionID)) {
       const meta = p.metadata || {};
+      // A patch whose files are not listed but that moves something: an unknown destination, refused when confined.
+      const changes =
+        patchChanges(meta) ||
+        (JSON.stringify(meta).includes('*** Move to:') ? [{ path: '', kind: 'move', movePath: '?' }] : null);
       const a = await ctx.ask({
         provider: 'opencode',
         tool: p.permission,
@@ -72,7 +88,13 @@ function runOpenCode(spec, ctx) {
               : 'Usar ' + p.permission,
         command: p.permission === 'bash' ? meta.command || (p.patterns || []).join(' ') : '',
         detail:
-          p.permission === 'bash' ? '' : meta.filepath || meta.filePath || meta.url || (p.patterns || []).join(', '),
+          p.permission === 'bash'
+            ? ''
+            : changes
+              ? changesText(changes)
+              : meta.filepath || meta.filePath || meta.url || (p.patterns || []).join(', '),
+        // apply_patch: its filepath lists only the source paths; a move's destination is in metadata.files.
+        ...(changes ? { changes } : {}),
         subagent: p.sessionID === sessionId ? '' : children.get(p.sessionID) || 'subagente',
       });
       await api(
@@ -187,4 +209,4 @@ function runOpenCode(spec, ctx) {
     },
   };
 }
-module.exports = { runOpenCode };
+module.exports = { runOpenCode, patchChanges };

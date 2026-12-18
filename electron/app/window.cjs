@@ -49,6 +49,8 @@ function guardWindow(win) {
   });
   wc.on('will-attach-webview', (e) => e.preventDefault());
   wc.setVisualZoomLevelLimits(1, 1);
+  // WebRTC is not a request the webRequest/CSP rules see: without a proxy, this policy leaves it no UDP (and no local IPs).
+  wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   if (devMode())
     wc.on('before-input-event', (e, i) => {
       if (i.type === 'keyDown' && (i.key === 'F12' || (i.control && i.shift && i.key.toLowerCase() === 'i')))

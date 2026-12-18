@@ -199,6 +199,8 @@ app.on('before-quit', (event) => {
   quitting = true;
   // Following ends with the app; the processes the user's AIs started keep running.
   for (const s of ctx.follows.values()) ctx.endFollowing(s.chatId, 'quit');
+  // A scene being generated stops (its work folder goes).
+  ctx.sceneGen?.stopAll();
   for (const task of ctx.jobs.values()) {
     task.cancelled = true;
     task.run?.stop();

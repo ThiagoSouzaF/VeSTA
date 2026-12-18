@@ -1507,20 +1507,6 @@
 .team-sprite .team-bubble {
   bottom: calc(100% - 20px);
 }
-.team-art-preview {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  background: var(--art-bg);
-  border: 1px solid var(--team-line);
-}
-.team-art-still {
-  position: absolute;
-  width: 18%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
 /* ---- the Visual dialog ---- */
 .team-btn.on {
   border-color: var(--team-ink);
@@ -1648,24 +1634,52 @@
 .team-scene .team-wires {
   z-index: 1;
 }
-/* Over a scene of any colour: the wire keeps an edge of the theme's background under its ink. */
-.team-scene .team-wire .base {
-  stroke: color-mix(in srgb, var(--text) 70%, transparent);
-  stroke-width: 1.8;
-  filter: drop-shadow(0 0 1.5px var(--bg));
-}
-.team-scene .team-wire.hot .base {
-  stroke: var(--team-ink);
-  stroke-width: 3;
+/* Over a scene of any colour, in any theme: a cased line (a light core over a dark casing, like map roads), so it
+ * reads on a clear scene and on a dark one alike. The .glow path is the casing; the packet is cased the same way. */
+.team-scene {
+  --scene-core: #fff;
+  --scene-casing: rgb(10 10 14 / 0.72);
 }
 .team-scene .team-wire .glow {
-  stroke-width: 12;
+  stroke: var(--scene-casing);
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 1;
+}
+.team-scene .team-wire .base {
+  stroke: var(--scene-core);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 3 7;
+  opacity: 0.95;
 }
 .team-scene .team-wire.hot .glow {
-  opacity: 0.22;
+  stroke-width: 7;
+  opacity: 1;
+}
+.team-scene .team-wire.hot .base {
+  stroke: var(--scene-core);
+  stroke-width: 3;
+  stroke-dasharray: 14 8;
+}
+.team-scene .team-wire.dim .glow,
+.team-scene .team-wire.dim .base {
+  opacity: 0.35;
 }
 .team-scene .team-packet .core {
-  stroke-width: 2;
+  fill: var(--scene-core);
+  stroke: var(--scene-casing);
+  stroke-width: 2.5;
+}
+.team-scene .team-packet .halo {
+  stroke: var(--scene-core);
+  opacity: 0.7;
+  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.8));
+}
+.team-scene .team-packet .trail {
+  fill: var(--scene-core);
+  stroke: var(--scene-casing);
+  stroke-width: 1;
 }
 .team-scene-tag {
   position: absolute;
@@ -1680,6 +1694,7 @@
   border-radius: 99px;
   color: var(--text);
   backdrop-filter: blur(3px);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
   font: clamp(9px, 0.8cqw, 13px) / 1.25 var(--team-mono);
   white-space: nowrap;
   cursor: pointer;
@@ -1771,7 +1786,7 @@
   }
 }
 
-/* ---- Visual dialog: ready-made styles and the generation slot ---- */
+/* ---- Visual dialog: ready-made styles and the generation in rounds ---- */
 .team-visual-presets h3,
 .team-visual-gen summary {
   margin: 0 0 8px;
@@ -1827,4 +1842,98 @@
 .team-visual-preset small {
   font-size: 11.5px;
   color: var(--muted);
+}
+
+/* The generation of a scene: the form, the live progress (round, phase, last capture) and the preview of the candidate. */
+.team-scene-gen-bases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.team-scene-gen-bases button,
+.team-scene-gen-rounds button {
+  padding: 4px 10px;
+  border: 1px solid var(--team-line);
+  font: 12px var(--team-mono);
+  color: var(--text);
+}
+.team-scene-gen-bases button.on,
+.team-scene-gen-rounds button.on {
+  background: var(--team-ink);
+  color: var(--team-on-ink);
+  border-color: var(--team-ink);
+}
+.team-scene-gen-rounds {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.team-scene-gen-progress {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--team-line);
+}
+.team-scene-gen-progress img,
+.team-scene-gen-progress .blank {
+  width: 160px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--bg);
+  border: 1px solid var(--team-line);
+}
+.team-scene-gen-progress b {
+  font: 700 12px var(--team-mono);
+}
+.team-scene-gen-progress ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font: 11px/1.45 var(--team-mono);
+  color: var(--muted);
+  max-height: 120px;
+  overflow: auto;
+}
+.team-scene-gen-history {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 11px/1.45 var(--team-mono);
+  max-height: 110px;
+  overflow: auto;
+}
+.team-scene-gen-history li[data-changed='no'] {
+  color: var(--muted);
+}
+.team-scene-gen-history b {
+  font-size: 11px;
+}
+.team-scene-gen-history span {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.team-scene-gen-steps {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.team-scene-gen-steps i {
+  width: 22px;
+  height: 5px;
+  background: var(--team-line);
+}
+.team-scene-gen-steps i.done {
+  background: var(--team-ink);
+}
+.team-scene-gen-steps i.now {
+  background: var(--team-ink);
+  animation: team-blink 1s steps(2) infinite;
+}
+.team-scene-gen-preview .team-stage.scene {
+  flex: none;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--team-line);
 }
