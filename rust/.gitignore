@@ -1,0 +1,3 @@
+target/
+# Onde o Cargo compila neste computador (fora do OneDrive). Veja o README.
+.cargo/config.toml

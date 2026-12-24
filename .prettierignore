@@ -5,3 +5,4 @@ runtime
 package-lock.json
 electron/skills/bundled/*/files
 electron/systems/bundled/*/repo
+rust

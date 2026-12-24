@@ -1,0 +1,13 @@
+[package]
+name = "vesta-copy"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+vesta-contract.workspace = true
+anyhow.workspace = true
+junction = "1"
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "vesta-runner"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+vesta-contract.workspace = true
+vesta-ai.workspace = true
+vesta-copy.workspace = true
+vesta-proc.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+sha2 = "0.10"
+unicode-normalization = "0.1"

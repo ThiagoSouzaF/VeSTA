@@ -1,0 +1,59 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "1.0.0-alpha.1"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+vesta-contract = { path = "crates/contract" }
+vesta-hub = { path = "crates/hub" }
+vesta-store = { path = "crates/store" }
+vesta-ai = { path = "crates/ai" }
+vesta-chat = { path = "crates/chat" }
+vesta-desk = { path = "crates/desk" }
+vesta-proc = { path = "crates/proc" }
+vesta-ui = { path = "crates/ui" }
+vesta-memory = { path = "crates/memory" }
+vesta-files = { path = "crates/files" }
+vesta-skills = { path = "crates/skills" }
+vesta-backup = { path = "crates/backup" }
+vesta-copy = { path = "crates/copy" }
+vesta-updates = { path = "crates/updates" }
+vesta-runner = { path = "crates/runner" }
+vesta-agents = { path = "crates/agents" }
+vesta-quests = { path = "crates/quests" }
+vesta-tools = { path = "crates/tools" }
+vesta-teams = { path = "crates/teams" }
+vesta-voice = { path = "crates/voice" }
+vesta-remote = { path = "crates/remote" }
+vesta-places = { path = "crates/places" }
+vesta-refine = { path = "crates/refine" }
+
+anyhow = "1"
+futures = "0.3"
+gpui-kit = { version = "1", default-features = false, features = ["gpui-pre", "component", "assets"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "net", "fs"] }
+windows = "0.62"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+# O gpui sem otimização é lento demais até para desenvolver.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"

@@ -1,0 +1,19 @@
+[package]
+name = "vesta-files"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+vesta-contract.workspace = true
+vesta-hub.workspace = true
+vesta-proc.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+windows = { workspace = true, features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+[dev-dependencies]
+tempfile.workspace = true
