@@ -99,6 +99,61 @@ fn the_electron_file_is_imported_once_and_left_alone() {
 }
 
 #[test]
+fn what_the_old_app_wrote_later_comes_too_without_undoing_what_was_done_here() {
+    let (dir, store) = open();
+    let file = dir.path().join("vesta.json");
+    let write = |at: u64, chats: serde_json::Value, projects: serde_json::Value| {
+        let state =
+            json!({ "version": 6, "settings": { "fontScale": at }, "chats": chats, "projects": projects });
+        std::fs::write(&file, state.to_string()).unwrap();
+        let saved = std::time::UNIX_EPOCH + std::time::Duration::from_millis(at);
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(saved).unwrap();
+    };
+    let chat = |id: &str, updated: i64, messages: &[&str]| {
+        let messages: Vec<_> =
+            messages.iter().map(|m| json!({ "id": m, "role": "user", "text": m })).collect();
+        json!({ "id": id, "title": format!("{id} {updated}"), "provider": "codex", "updatedAt": updated, "messages": messages })
+    };
+    let project = |id: &str, at: i64| json!({ "id": id, "name": id, "path": id, "createdAt": at });
+    let old = [chat("a", 50, &["1"]), chat("apagada", 50, &["1"]), chat("daqui", 50, &["1"])];
+    write(100, json!(old), json!([project("p", 1)]));
+    import(&store, &file).unwrap().unwrap();
+
+    // Aqui: uma conversa e um projeto saem, e outra conversa continua.
+    store.delete_chat("apagada").unwrap();
+    store.delete_doc("projects", "p").unwrap();
+    store
+        .save_chat(&ChatHead { updated_at: 900, title: "minha".into(), ..store.chat("daqui").unwrap() })
+        .unwrap();
+    store.save_message("daqui", &Message { id: "nova".into(), ..Default::default() }).unwrap();
+    // No app antigo: conversas continuam e outra começa.
+    let later = [
+        chat("a", 150, &["1", "2"]),
+        old[1].clone(),
+        chat("daqui", 160, &["1", "2"]),
+        chat("b", 170, &["1"]),
+    ];
+    write(200, json!(later), json!([project("p", 1), project("q", 150)]));
+    let done = import(&store, &file).unwrap().unwrap();
+    assert_eq!((done.messages, done.items), (3, 1));
+
+    let ids = |chat: &str| -> Vec<String> {
+        store.messages(chat, None, 9).unwrap().messages.iter().map(|m| m.id.clone()).collect()
+    };
+    assert_eq!(
+        (ids("a"), ids("b"), ids("daqui")),
+        (vec!["1".into(), "2".into()], vec!["1".into()], vec!["1".into(), "nova".into(), "2".into()])
+    );
+    assert_eq!(
+        (store.chat("a").unwrap().title, store.chat("daqui").unwrap().title),
+        ("a 150".into(), "minha".into())
+    );
+    assert!(store.chat("apagada").is_err());
+    assert!(store.doc::<serde_json::Value>("projects", "p").unwrap().is_none());
+    assert_eq!(import(&store, &file).unwrap(), None);
+}
+
+#[test]
 fn unreadable_data_is_set_aside_instead_of_stopping_everything() {
     let (_dir, store) = open();
     store.save_record("usage", &"texto").unwrap();

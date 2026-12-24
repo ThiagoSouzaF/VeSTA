@@ -11,7 +11,7 @@
     "build": "vite build && vite build --config vite.mobile.config.mjs",
     "test": "node --test --require ./test/limpa-tmp.cjs test/*.test.cjs",
     "dist": "npm run build && electron-builder --win portable --x64",
-    "installer": "npm run build && electron-builder --win nsis --x64",
+    "installer": "node scripts/package.cjs",
     "release": "node scripts/release.cjs",
     "format": "prettier --write \"electron/**/*.cjs\" \"src/**/*.{jsx,js,css}\" \"mobile/**/*.{jsx,js,mjs,css}\" \"test/**/*.cjs\" \"scripts/**/*.cjs\" \"vite*.mjs\"",
     "format:check": "prettier --check \"electron/**/*.cjs\" \"src/**/*.{jsx,js,css}\" \"mobile/**/*.{jsx,js,mjs,css}\" \"test/**/*.cjs\" \"scripts/**/*.cjs\" \"vite*.mjs\"",

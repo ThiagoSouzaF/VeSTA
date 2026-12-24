@@ -96,6 +96,24 @@ pub(crate) fn put_chat(db: &Connection, chat: &ChatHead) -> Result<()> {
     Ok(())
 }
 
+/// Grava o chat, a não ser que o daqui seja mais novo.
+pub(crate) fn put_chat_if_newer(db: &Connection, chat: &ChatHead) -> Result<()> {
+    let here: Option<i64> = db
+        .query_row("SELECT updated_at FROM chats WHERE id = ?1", [&chat.id], |row| row.get(0))
+        .optional()?;
+    if here.is_none_or(|here| here < chat.updated_at) { put_chat(db, chat) } else { Ok(()) }
+}
+
+/// Põe a mensagem no fim, se ela ainda não existe. Devolve quantas entraram.
+pub(crate) fn add_message(db: &Connection, chat: &str, message: &Message) -> Result<usize> {
+    let added = db
+        .prepare_cached(
+            "INSERT INTO messages (chat, id, text, body) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (chat, id) DO NOTHING",
+        )?
+        .execute(params![chat, message.id, message.text, serde_json::to_string(message)?])?;
+    Ok(added)
+}
+
 pub(crate) fn put_message(db: &Connection, chat: &str, message: &Message) -> Result<()> {
     db.prepare_cached(
         "INSERT INTO messages (chat, id, text, body) VALUES (?1, ?2, ?3, ?4)

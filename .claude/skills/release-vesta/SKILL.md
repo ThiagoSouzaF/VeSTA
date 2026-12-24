@@ -9,9 +9,9 @@ argument-hint: <versão, ex. 0.17.0>
 
 O usuário pediu esta publicação; não peça confirmação de novo. Pare e avise se algum passo falhar.
 
-1. **Árvore e versão.** Confira `git status`. Ponha `"version": "$ARGUMENTS"` no `package.json` (e no `package-lock.json`, nas duas entradas da raiz). A versão precisa ser maior que a última tag `v*`.
+1. **Árvore e versão.** Confira `git status`. Ponha `version = "$ARGUMENTS"` no `rust/Cargo.toml` e rode `cargo check` em `rust/` para atualizar o `Cargo.lock`. Use só números: um sufixo como `-alpha.1` não é oferecido às cópias instaladas. A versão precisa ser maior que a última tag `v*`.
 2. **Verificação.**
-   - Rode `npm test`, `npm run format:check` e `npm run build`.
+   - Em `rust/`, rode `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` e `cargo test --workspace`.
    - Rode os E2E das áreas mudadas desde a última tag (`git diff --stat v<anterior>..`).
    - Rode sempre `node scripts/test-ui-smoke.cjs`.
    - Só siga com tudo passando. Uma falha de IA real que passa ao repetir não bloqueia, mas registre.

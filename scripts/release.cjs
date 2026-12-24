@@ -11,8 +11,11 @@ const fail = (msg) => {
   console.error('release: ' + msg);
   process.exit(1);
 };
-const version = require('../package.json').version,
+const cargo = fs.readFileSync(path.join(root, 'rust', 'Cargo.toml'), 'utf8');
+const version = /^version = "([^"]+)"/m.exec(cargo)[1],
   tag = 'v' + version;
+// Installed copies compare only the three numbers, so a suffix would never be offered its final version.
+if (!/^\d+\.\d+\.\d+$/.test(version)) fail('a versão ' + version + ' precisa ser só números, como 1.0.0.');
 const gh = locateGh();
 if (!gh) fail('GitHub CLI (gh) não encontrado.');
 if (sh('git', ['status', '--porcelain'])) fail('há mudanças não commitadas.');
@@ -30,18 +33,14 @@ try {
 } catch {
   exists = false;
 }
-if (exists) fail(tag + ' já foi publicada. Aumente a versão no package.json.');
+if (exists) fail(tag + ' já foi publicada. Aumente a versão no rust/Cargo.toml.');
 if (!process.argv.includes('--skip-build'))
-  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'installer'], {
-    cwd: root,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
+  execFileSync(process.execPath, [path.join(__dirname, 'package.cjs')], { cwd: root, stdio: 'inherit' });
 const yml = path.join(root, 'release', 'latest.yml');
 if (!fs.existsSync(yml)) fail('release/latest.yml não foi gerado.');
 const meta = readLatestYml(fs.readFileSync(yml, 'utf8'));
 if (meta.version !== version)
-  fail('latest.yml é da versão ' + meta.version + ', mas o package.json está em ' + version + '.');
+  fail('latest.yml é da versão ' + meta.version + ', mas o rust/Cargo.toml está em ' + version + '.');
 const setup = path.join(root, 'release', meta.path);
 if (!fs.existsSync(setup)) fail(meta.path + ' não encontrado.');
 let previous = '';

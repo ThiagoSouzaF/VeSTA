@@ -8121,7 +8121,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vesta-agents"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8136,7 +8136,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-ai"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8154,7 +8154,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-app"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "tokio",
@@ -8186,7 +8186,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-backup"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "aes 0.8.4",
  "anyhow",
@@ -8216,7 +8216,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-chat"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -8231,7 +8231,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-contract"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8243,7 +8243,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-copy"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "junction",
@@ -8253,7 +8253,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-desk"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8266,7 +8266,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-files"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "image",
@@ -8282,7 +8282,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-hub"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "futures",
@@ -8292,7 +8292,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-memory"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8311,7 +8311,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-places"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -8329,7 +8329,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-proc"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "tokio",
@@ -8338,7 +8338,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-quests"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "regex",
@@ -8352,7 +8352,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-refine"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8367,7 +8367,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-remote"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8394,7 +8394,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-runner"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8413,7 +8413,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-skills"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -8435,7 +8435,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-store"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "rusqlite",
@@ -8447,7 +8447,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-teams"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8463,7 +8463,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-tools"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8480,7 +8480,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-ui"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8496,7 +8496,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-updates"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -8512,7 +8512,7 @@ dependencies = [
 
 [[package]]
 name = "vesta-voice"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "cpal",

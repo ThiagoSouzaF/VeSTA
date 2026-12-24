@@ -1,7 +1,12 @@
 //! Traz os dados do VeSTA em Electron (`vesta.json`) para o SQLite. O arquivo antigo é só lido: a versão anterior
 //! continua funcionando com ele.
 
-use std::{fs::File, io::BufReader, path::Path};
+use std::{
+    fs::{File, Metadata},
+    io::{self, BufReader},
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
@@ -14,6 +19,7 @@ use vesta_contract::{
 
 use crate::{Store, chats, put_doc, put_record};
 
+/// Quando o arquivo antigo tinha sido gravado da última vez que foi lido aqui (ms). As primeiras versões guardavam `true`.
 const MARK: &str = "imported";
 /// Coleções do arquivo antigo que viram itens de `docs`.
 const COLLECTIONS: [&str; 6] = ["projects", "quests", "agents", "teams", "places", "memories"];
@@ -29,9 +35,16 @@ pub struct Imported {
     pub skipped: Vec<String>,
 }
 
-/// Importa uma vez só. `None`: já foi importado, ou não há arquivo antigo.
+/// Importa tudo na primeira vez. Depois, se a pessoa voltou a usar o app antigo, traz só o que é novo nele.
+/// `None`: não há nada a trazer.
 pub fn import(store: &Store, legacy: &Path) -> Result<Option<Imported>> {
-    if !legacy.exists() || store.record::<bool>(MARK)?.is_some() {
+    let Ok(meta) = legacy.metadata() else { return Ok(None) };
+    let saved = millis(meta.modified()?);
+    let seen = match store.record::<Value>(MARK)? {
+        None => None,
+        Some(mark) => Some(mark.as_i64().map_or_else(|| born(legacy), Ok)?),
+    };
+    if seen.is_some_and(|seen| saved <= seen) {
         return Ok(None);
     }
     let file = BufReader::new(File::open(legacy)?);
@@ -47,24 +60,47 @@ pub fn import(store: &Store, legacy: &Path) -> Result<Option<Imported>> {
     let mut db = store.db();
     let tx = db.transaction()?;
     let mut done = Imported::default();
-    import_chats(&tx, state.remove("chats"), &mut done)?;
+    import_chats(&tx, state.remove("chats"), seen, &mut done)?;
     for kind in COLLECTIONS {
         for item in list(state.remove(kind)) {
             let id = item.get("id").and_then(Value::as_str).map_or_else(new_id, str::to_owned);
+            if seen.is_some_and(|seen| !after(&item, "createdAt", seen)) {
+                continue;
+            }
             put_doc(&tx, kind, &id, &item)?;
             done.items += 1;
         }
     }
-    for (key, value) in &state {
-        put_record(&tx, key, value)?;
+    // Preferências e uso já são daqui depois da primeira vez.
+    if seen.is_none() {
+        for (key, value) in &state {
+            put_record(&tx, key, value)?;
+        }
     }
-    put_record(&tx, MARK, &true)?;
+    put_record(&tx, MARK, &saved)?;
     tx.commit()?;
     Ok(Some(done))
 }
 
-fn import_chats(tx: &Connection, chats: Option<Value>, done: &mut Imported) -> Result<()> {
+fn millis(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH).map_or(0, |t| t.as_millis() as i64)
+}
+
+/// Quando o banco ao lado foi criado: a primeira importação foi logo depois.
+fn born(legacy: &Path) -> io::Result<i64> {
+    legacy.with_file_name("vesta.db").metadata().and_then(|m: Metadata| m.created()).map(millis)
+}
+
+fn after(item: &Value, key: &str, seen: i64) -> bool {
+    item.get(key).and_then(Value::as_f64).is_some_and(|at| at > seen as f64)
+}
+
+/// `seen`: só as conversas mexidas depois disso. Uma que já existe aqui ganha as mensagens que faltam, no fim.
+fn import_chats(tx: &Connection, chats: Option<Value>, seen: Option<i64>, done: &mut Imported) -> Result<()> {
     for mut chat in list(chats) {
+        if seen.is_some_and(|seen| !after(&chat, "updatedAt", seen)) {
+            continue;
+        }
         let messages = list(chat.as_object_mut().and_then(|c| c.remove("messages")));
         let name = chat.get("title").and_then(Value::as_str).unwrap_or("sem título").to_owned();
         let head: ChatHead = match serde_json::from_value(chat) {
@@ -74,14 +110,11 @@ fn import_chats(tx: &Connection, chats: Option<Value>, done: &mut Imported) -> R
                 continue;
             }
         };
-        chats::put_chat(tx, &head)?;
+        chats::put_chat_if_newer(tx, &head)?;
         done.chats += 1;
         for message in messages {
             match serde_json::from_value::<Message>(message) {
-                Ok(message) => {
-                    chats::put_message(tx, &head.id, &message)?;
-                    done.messages += 1;
-                }
+                Ok(message) => done.messages += chats::add_message(tx, &head.id, &message)?,
                 Err(e) => done.skipped.push(format!("Mensagem de \"{name}\": {e}")),
             }
         }
