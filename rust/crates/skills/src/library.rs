@@ -57,8 +57,9 @@ impl Library {
         if !format::is_name(name) || !self.dir(name).join("SKILL.md").is_file() {
             return None;
         }
-        let meta: SkillMeta =
-            serde_json::from_slice(&fs::read(self.dir(name).join("skill.json")).ok()?).ok()?;
+        let meta: SkillMeta = disk::read_json(&self.dir(name).join("skill.json"))
+            .inspect_err(|e| eprintln!("Ficha ilegível: {e:#}"))
+            .ok()?;
         (meta.name == name).then_some(meta)
     }
 

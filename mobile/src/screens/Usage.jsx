@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { ProviderIcon } from '../../../src/components/ProviderIcon';
 import { PROVIDERS } from '../../../src/lib/constants';
 import { USAGE_PROVIDERS, windowPercent } from '../../../src/lib/usageView';
-import { fmtCost, fmtTokens, formatReset } from '../../../src/lib/format';
+import { fmtTokens, formatReset } from '../../../src/lib/format';
 import { useNow } from '../../../src/hooks/useNow';
 
 function Bar({ w, now }) {
@@ -67,13 +67,11 @@ export function UsageScreen({ call }) {
               <dl className="totals">
                 <dt>Hoje</dt>
                 <dd>
-                  {fmtTokens(p.today.inputTokens + p.today.cacheTokens + p.today.outputTokens)} tokens ·{' '}
-                  {p.hasCost ? fmtCost(p.today.costUsd) + ' na API' : 'sem custo'}
+                  {fmtTokens(p.today.inputTokens + p.today.cacheTokens + p.today.outputTokens)} tokens
                 </dd>
                 <dt>7 dias</dt>
                 <dd>
-                  {fmtTokens(p.week.inputTokens + p.week.cacheTokens + p.week.outputTokens)} tokens ·{' '}
-                  {p.hasCost ? fmtCost(p.week.costUsd) + ' na API' : 'sem custo'}
+                  {fmtTokens(p.week.inputTokens + p.week.cacheTokens + p.week.outputTokens)} tokens
                 </dd>
               </dl>
             )}

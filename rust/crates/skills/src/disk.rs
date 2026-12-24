@@ -29,6 +29,13 @@ pub fn write(file: &Path, data: &[u8]) -> Result<()> {
     fs::write(file, data).with_context(|| format!("Não deu para gravar {}", file.display()))
 }
 
+/// Lê uma ficha (`skill.json`, `system.json`). O app antigo gravava `null` onde aqui vale o padrão.
+pub fn read_json<T: serde::de::DeserializeOwned>(file: &Path) -> Result<T> {
+    let mut fields: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&read_text(file)?)?;
+    fields.retain(|_, value| !value.is_null());
+    Ok(serde_json::from_value(fields.into())?)
+}
+
 pub fn write_json<T: serde::Serialize>(file: &Path, value: &T) -> Result<()> {
     let tmp = file.with_extension("tmp");
     write(&tmp, &serde_json::to_vec_pretty(value)?)?;

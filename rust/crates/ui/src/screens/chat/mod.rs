@@ -7,6 +7,7 @@ mod composer;
 mod dictation;
 mod drawer;
 mod files;
+mod folders;
 mod message;
 mod owner;
 mod permission;

@@ -42,6 +42,8 @@ pub fn import(store: &Store, legacy: &Path) -> Result<Option<Imported>> {
         bail!("Abra o VeSTA 0.41 uma vez para atualizar os dados antes de importar (versão {version}).");
     }
 
+    state.values_mut().for_each(tidy);
+
     let mut db = store.db();
     let tx = db.transaction()?;
     let mut done = Imported::default();
@@ -63,7 +65,6 @@ pub fn import(store: &Store, legacy: &Path) -> Result<Option<Imported>> {
 
 fn import_chats(tx: &Connection, chats: Option<Value>, done: &mut Imported) -> Result<()> {
     for mut chat in list(chats) {
-        tidy(&mut chat);
         let messages = list(chat.as_object_mut().and_then(|c| c.remove("messages")));
         let name = chat.get("title").and_then(Value::as_str).unwrap_or("sem título").to_owned();
         let head: ChatHead = match serde_json::from_value(chat) {
@@ -95,11 +96,16 @@ fn list(value: Option<Value>) -> Vec<Value> {
     }
 }
 
-/// O app antigo gravava `null` onde aqui vale o padrão, e respostas antigas citam IAs que saíram do VeSTA.
+/// IAs que saíram do VeSTA, mas ainda aparecem em dados antigos.
+const REMOVED: [&str; 1] = ["gemini"];
+
+/// O app antigo gravava `null` onde aqui vale o padrão, e dados antigos citam IAs que saíram do VeSTA.
 fn tidy(value: &mut Value) {
     match value {
         Value::Object(fields) => {
-            fields.retain(|key, v| !v.is_null() && !(key == "provider" && !is_known(v)));
+            fields.retain(|key, v| {
+                !v.is_null() && !(key == "provider" && !is_known(v)) && !REMOVED.contains(&key.as_str())
+            });
             fields.values_mut().for_each(tidy);
         }
         Value::Array(items) => items.iter_mut().for_each(tidy),

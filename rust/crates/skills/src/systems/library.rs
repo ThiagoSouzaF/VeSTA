@@ -84,11 +84,12 @@ impl SystemLibrary {
     }
 
     pub fn get(&self, id: &str) -> Option<SystemMeta> {
-        if !format::is_name(id) {
+        let file = self.dir(id).join("system.json");
+        if !format::is_name(id) || !file.is_file() {
             return None;
         }
         let meta: SystemMeta =
-            serde_json::from_slice(&fs::read(self.dir(id).join("system.json")).ok()?).ok()?;
+            disk::read_json(&file).inspect_err(|e| eprintln!("Ficha ilegível: {e:#}")).ok()?;
         (meta.id == id).then_some(meta)
     }
 

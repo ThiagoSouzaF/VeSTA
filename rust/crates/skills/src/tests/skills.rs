@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::Path, time::Duration};
+use std::{collections::HashMap, fs, path::Path, time::Duration};
 
 use vesta_contract::{ai::Provider, skills::*};
 
@@ -51,6 +51,18 @@ fn library_keeps_files_inside_and_an_update_keeps_state_and_versions() {
     assert!(disk::read_text(&dir.path().join("skills/a/versions/1.md")).unwrap().contains("um"));
     library.remove("a").unwrap();
     assert!(library.list().is_empty());
+}
+
+#[test]
+fn a_skill_from_the_old_app_with_nulls_still_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library { root: dir.path().to_owned() };
+    let skill = dir.path().join("antiga");
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(skill.join("SKILL.md"), "---\nname: antiga\n---\n").unwrap();
+    let meta = r#"{"name":"antiga","enabled":true,"adaptedBy":null,"lastUsedAt":null,"reviewedAt":null}"#;
+    fs::write(skill.join("skill.json"), meta).unwrap();
+    assert_eq!(library.list().iter().map(|m| m.last_used_at).collect::<Vec<_>>(), [0]);
 }
 
 fn ids(text: &str) -> Vec<String> {

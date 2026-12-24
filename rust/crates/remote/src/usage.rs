@@ -37,10 +37,7 @@ pub fn summary(usage: &Usage, today: NaiveDate) -> Value {
     }
     let by: serde_json::Map<String, Value> = by
         .into_iter()
-        .map(|(provider, t)| {
-            let cost = t.week.tokens.cost_usd > 0.0;
-            (provider.id().into(), json!({ "today": t.today, "week": t.week, "hasCost": cost }))
-        })
+        .map(|(provider, t)| (provider.id().into(), json!({ "today": t.today, "week": t.week })))
         .collect();
     json!({ "rateLimit": usage.rate_limit, "byProvider": by })
 }
@@ -59,6 +56,5 @@ mod tests {
         let out = summary(&usage, NaiveDate::from_ymd_opt(2026, 3, 10).unwrap());
         assert_eq!(out["byProvider"]["claude"]["today"]["turns"], 1);
         assert_eq!(out["byProvider"]["claude"]["week"]["turns"], 3);
-        assert_eq!(out["byProvider"]["claude"]["hasCost"], false);
     }
 }

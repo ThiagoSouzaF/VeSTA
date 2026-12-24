@@ -23,6 +23,7 @@ use crate::{
     kit::{Pressable, hud, icon_button},
     nav::{self, Route},
     theme::ActiveInk,
+    zoom::{Zoom, zoomed},
 };
 
 /// O que a pessoa escreveu e ainda não mandou, por chat. Sair da tela não perde o texto.
@@ -87,6 +88,7 @@ impl Composer {
             });
             this.keep_draft(cx);
         });
+        cx.observe_global::<Zoom>(|_, cx| cx.notify()).detach();
         listen(cx, Self::on_event);
         ask(Connections::default(), cx, |this: &mut Self, connections, cx| {
             this.connections = connections;
@@ -266,7 +268,7 @@ impl Render for Composer {
                             this.attach(paths.paths().to_vec(), cx)
                         }))
                         .children(self.staged(cx))
-                        .child(
+                        .child(zoomed(
                             Textarea::new(&self.input)
                                 .on_paste(move |item, _, cx| {
                                     composer.update(cx, |this, cx| this.paste(item, cx))
@@ -274,7 +276,8 @@ impl Render for Composer {
                                 .accessibility_id("composer")
                                 .appearance(false)
                                 .bordered(false),
-                        )
+                            cx,
+                        ))
                         .child(
                             div()
                                 .flex()

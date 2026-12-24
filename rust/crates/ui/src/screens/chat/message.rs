@@ -22,6 +22,7 @@ use crate::{
     kit::{button, hud, icon_button, warning},
     paint,
     theme::ActiveInk,
+    zoom::zoomed,
 };
 
 const COLUMN: f32 = 820.;
@@ -37,7 +38,7 @@ pub fn row(chat: &str, message: &Message, open: bool, thread: &Entity<Thread>, c
         .justify_center()
         .px_6()
         .py_3()
-        .child(div().w_full().max_w(px(COLUMN)).child(content))
+        .child(div().w_full().max_w(px(COLUMN)).child(zoomed(content, cx)))
         .into_any_element()
 }
 

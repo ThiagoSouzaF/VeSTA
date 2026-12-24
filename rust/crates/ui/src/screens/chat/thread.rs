@@ -24,6 +24,7 @@ use crate::{
     kit::{hud, icon_button},
     live,
     theme::ActiveInk,
+    zoom::{self, Zoom},
 };
 
 const PAGE: usize = 30;
@@ -40,6 +41,7 @@ pub struct Thread {
     /// As respostas com a lista de atividades aberta.
     open: HashSet<String>,
     scroller: Entity<MessageScrollerState>,
+    _zoom: Subscription,
 }
 
 impl Thread {
@@ -65,6 +67,10 @@ impl Thread {
             following: None,
             open: HashSet::new(),
             scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
+            _zoom: cx.observe_global::<Zoom>(|this, cx| {
+                this.scroller.update(cx, |s, cx| s.remeasure(cx));
+                cx.notify();
+            }),
         };
         this.load(cx);
         this.load_following(cx);
@@ -184,12 +190,13 @@ impl Thread {
             .relative()
             .h(px(56.))
             .pl_5()
-            .pr(px(124.))
+            .pr(px(230.))
             .border_b_1()
             .border_color(ink.border)
             .bg(ink.bg)
             .child(div().truncate().font_weight(FontWeight::BOLD).text_color(ink.ink).child(title))
             .child(hud(place).truncate().text_color(ink.faint))
+            .child(zoom::control(cx).absolute().right(px(118.)).top(px(12.)))
             .child(
                 icon_button("files", IconName::FolderTree, "Arquivos do projeto (Ctrl+Shift+E)", cx)
                     .absolute()
@@ -221,7 +228,7 @@ impl Render for Thread {
             .size_full()
             .child(self.heading(cx))
             .children(self.head.as_ref().and_then(|head| owner::bar(head, cx)))
-            .child(div().flex_1().min_h_0().child(rows))
+            .child(div().relative().flex_1().min_h_0().child(rows).child(zoom::wheel()))
             .children(self.following.as_ref().map(|f| div().px_6().pb_3().child(following::bar(f, cx))))
     }
 }

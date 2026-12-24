@@ -76,7 +76,6 @@ fn day(date: &str, provider: Provider, totals: &DayTotals, cx: &App) -> Div {
     let ink = cx.ink();
     let cell = |text: String| div().w(px(110.)).text_right().font_family(MONO).text_sm().child(text);
     let tokens = &totals.tokens;
-    let cost = if tokens.cost_usd > 0. { format!("US$ {:.2}", tokens.cost_usd) } else { "—".into() };
     div()
         .flex()
         .px_4()
@@ -89,7 +88,6 @@ fn day(date: &str, provider: Provider, totals: &DayTotals, cx: &App) -> Div {
         .child(cell(count(tokens.input_tokens)))
         .child(cell(count(tokens.cache_tokens)))
         .child(cell(count(tokens.output_tokens)))
-        .child(cell(cost))
 }
 
 fn table_head(cx: &App) -> Div {
@@ -103,7 +101,7 @@ fn table_head(cx: &App) -> Div {
         .text_color(ink.muted)
         .child(hud("Dia").w(px(110.)))
         .child(hud("IA").flex_1())
-        .children(["Respostas", "Entrada", "Cache", "Saída", "Custo"].map(cell))
+        .children(["Respostas", "Entrada", "Cache", "Saída"].map(cell))
 }
 
 impl Render for UsageScreen {
@@ -129,7 +127,7 @@ impl Render for UsageScreen {
                 .child(heading(
                     3,
                     "Uso",
-                    "Quanto cada IA gastou.",
+                    "Quanto cada IA usou.",
                     "Só o que passou pelo VeSTA neste computador.",
                     cx,
                 ))

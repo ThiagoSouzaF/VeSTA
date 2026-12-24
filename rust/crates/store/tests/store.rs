@@ -65,6 +65,7 @@ fn the_electron_file_is_imported_once_and_left_alone() {
     let text = json!({
         "version": 6,
         "settings": { "theme": "aurora", "fontScale": 1.2, "followMax": 3, "futuro": 7 },
+        "usage": { "daily": { "2026-11-01": { "codex": 1, "gemini": 2 } } },
         "projects": [{ "id": "p", "name": "Casa", "path": "C:\\casa", "createdAt": 1 }],
         "chats": [{
             "id": "a", "title": "Antiga", "provider": "codex", "model": null, "mode": "ask", "sessionId": null,
@@ -90,6 +91,20 @@ fn the_electron_file_is_imported_once_and_left_alone() {
     let settings: Settings = store.record("settings").unwrap().unwrap();
     assert_eq!((settings.font_scale, settings.extra["futuro"].as_i64()), (1.2, Some(7)));
 
+    let usage: serde_json::Value = store.record("usage").unwrap().unwrap();
+    assert_eq!(usage["daily"]["2026-11-01"], json!({ "codex": 1 }), "IAs removidas não vêm junto");
+
     assert_eq!(import(&store, &file).unwrap(), None);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+}
+
+#[test]
+fn unreadable_data_is_set_aside_instead_of_stopping_everything() {
+    let (_dir, store) = open();
+    store.save_record("usage", &"texto").unwrap();
+    assert_eq!(store.record::<u32>("usage").unwrap(), None);
+    assert_eq!(store.record::<String>("usage.ilegivel").unwrap().as_deref(), Some("texto"));
+    store.save_doc("teams", "a", &1).unwrap();
+    store.save_doc("teams", "b", &"torto").unwrap();
+    assert_eq!(store.docs::<u32>("teams").unwrap(), [1]);
 }

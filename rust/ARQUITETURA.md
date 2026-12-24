@@ -46,7 +46,7 @@ Objetivo: gastar pouco do computador, manter a cara de mangá em preto e branco 
 
 - `cargo test --workspace` e `cargo clippy --workspace --all-targets`. Os testes de `places` precisam do Node e do Git Bash.
 - Para abrir sem instalar: `VESTA_DATA_DIR` (pasta temporária) e `VESTA_RESOURCES` (uma pasta com `ai-memory.exe`, `skills/`,
-  `systems/`, `mobile/` e `mermaid.min.js`). `VESTA_OFFSCREEN=1` abre a janela fora da tela.
+  `systems/`, `mobile/` e `mermaid.min.js`). `VESTA_OFFSCREEN=1` abre a janela longe de qualquer monitor (`ui/src/native.rs`).
 - `cargo build -p vesta-app --features driver` deixa um teste dirigir a janela por `GPUI_KIT_DRIVER=stdin`. Nunca vai na
   versão publicada.
 - `node scripts/package.cjs` (na raiz do repositório) gera o instalador; com `--test <pasta>`, um que não toca no VeSTA instalado.

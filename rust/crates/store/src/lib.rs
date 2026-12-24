@@ -50,13 +50,22 @@ impl Store {
     }
 
     /// Um registro único: preferências, uso, backup...
+    /// Um registro que não dá mais para ler não impede o VeSTA de abrir: vai para `<key>.ilegivel` e vale o padrão.
     pub fn record<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
         let body: Option<String> = self
             .db()
             .query_row("SELECT body FROM records WHERE key = ?1", [key], |row| row.get(0))
             .optional()?;
-        body.map(|b| serde_json::from_str(&b).with_context(|| format!("Registro ilegível: {key}")))
-            .transpose()
+        let Some(body) = body else { return Ok(None) };
+        match serde_json::from_str(&body) {
+            Ok(value) => Ok(Some(value)),
+            Err(error) => {
+                eprintln!("Registro ilegível: {key}: {error}");
+                let aside = format!("{key}.ilegivel");
+                self.db().execute("UPDATE OR REPLACE records SET key = ?1 WHERE key = ?2", [&aside, key])?;
+                Ok(None)
+            }
+        }
     }
 
     pub fn save_record<T: Serialize>(&self, key: &str, value: &T) -> Result<()> {
@@ -73,12 +82,19 @@ impl Store {
     }
 
     /// Os itens de uma coleção (projetos, quests, agents...), na ordem em que entraram.
+    /// Um item ilegível fica no banco e fora da lista: os outros continuam aparecendo.
     pub fn docs<T: DeserializeOwned>(&self, kind: &str) -> Result<Vec<T>> {
         let db = self.db();
         let mut query = db.prepare_cached("SELECT body FROM docs WHERE kind = ?1 ORDER BY seq")?;
         let rows = query.query_map([kind], |row| row.get::<_, String>(0))?;
-        rows.map(|body| serde_json::from_str(&body?).with_context(|| format!("Item ilegível em {kind}")))
-            .collect()
+        let mut items = Vec::new();
+        for body in rows {
+            match serde_json::from_str(&body?) {
+                Ok(item) => items.push(item),
+                Err(error) => eprintln!("Item ilegível em {kind}: {error}"),
+            }
+        }
+        Ok(items)
     }
 
     pub fn doc<T: DeserializeOwned>(&self, kind: &str, id: &str) -> Result<Option<T>> {

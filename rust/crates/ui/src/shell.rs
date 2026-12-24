@@ -22,8 +22,11 @@ use crate::{
     bridge::{self, ask, listen, notice},
     kit::{hud, icon, icon_button},
     nav::{self, Route},
-    paint, screens, theme,
+    paint,
+    rain::Rain,
+    screens, theme,
     theme::ActiveInk,
+    zoom,
 };
 
 const NOTICE_TIME: Duration = Duration::from_secs(6);
@@ -44,6 +47,7 @@ pub fn bind_keys(cx: &mut App) {
 
 pub struct Shell {
     screen: AnyView,
+    rain: Entity<Rain>,
     approvals: Entity<Approvals>,
     running: HashSet<String>,
     /// A Vesta aparece no trilho.
@@ -85,8 +89,10 @@ impl Shell {
         .detach();
         crate::update::check_at_start(window, cx);
         let approvals = cx.new(Approvals::new);
+        let rain = cx.new(|cx| Rain::new(window, cx));
         Self {
             screen,
+            rain,
             approvals,
             running: HashSet::new(),
             mascot: true,
@@ -116,6 +122,8 @@ impl Shell {
         ask(GetSettings, cx, |this, settings: Settings, cx| {
             this.mascot = settings.mascot;
             theme::apply(&settings, cx);
+            zoom::apply(&settings, cx);
+            this.rain.update(cx, |rain, cx| rain.turn(settings.rains(), cx));
             cx.notify();
         });
     }
@@ -308,6 +316,7 @@ impl Render for Shell {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ink = cx.ink();
         let message = notice(cx).read(cx).0.clone();
+        let full = StyleRefinement::default().size_full();
         div()
             .size_full()
             .flex()
@@ -325,7 +334,9 @@ impl Render for Shell {
                         .min_w_0()
                         .h_full()
                         .child(paint::screentone(cx.theme().is_dark()))
-                        .child(div().relative().size_full().child(self.screen.clone()))
+                        .child(div().absolute().inset_0().child(self.rain.clone()))
+                        // Guardada pronta: a chuva se mexe sem redesenhar a tela inteira.
+                        .child(div().relative().size_full().child(self.screen.clone().cached(full)))
                         .child(self.steps(cx))
                         .children(message.map(|text| {
                             div().absolute().bottom_4().right_4().max_w(px(440.)).child(

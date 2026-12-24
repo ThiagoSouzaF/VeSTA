@@ -32,6 +32,7 @@ fn tidy(mut settings: Settings) -> Settings {
     }
     // De 80% a 160%, em passos de 10%.
     settings.font_scale = ((settings.font_scale * 10.0).round() / 10.0).clamp(0.8, 1.6);
+    settings.chat_scale = Settings::tidy_chat_scale(settings.chat_scale);
     settings.follow_minutes = settings.follow_minutes.clamp(5, 24 * 60);
     settings.follow_max = settings.follow_max.clamp(1, 10);
     settings

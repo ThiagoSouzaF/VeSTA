@@ -9,13 +9,16 @@ mod following;
 mod format;
 mod kit;
 mod live;
+mod native;
 mod nav;
 mod paint;
+mod rain;
 mod schedule;
 mod screens;
 mod shell;
 mod theme;
 mod update;
+mod zoom;
 
 use gpui_kit::{component::TitleBar, *};
 use vesta_contract::settings::Settings;
@@ -37,6 +40,7 @@ pub fn run(options: Options) {
         gpui_kit::init(cx);
         assets::load_fonts(cx);
         theme::apply(&options.settings, cx);
+        cx.set_reduce_motion(native::wants_less_motion());
         bridge::init(options.hub.clone(), cx);
         nav::init(cx);
         if let Some(text) = options.notice {
@@ -44,23 +48,24 @@ pub fn run(options: Options) {
         }
         shell::bind_keys(cx);
         screens::bind_keys(cx);
+        zoom::bind_keys(cx);
+        zoom::apply(&options.settings, cx);
 
         let hub = options.hub.clone();
-        let size = size(px(1240.), px(800.));
-        let bounds = if options.offscreen {
-            Bounds { origin: point(px(-6000.), px(-6000.)), size }
-        } else {
-            Bounds::centered(None, size, cx)
-        };
+        let bounds = Bounds::centered(None, size(px(1240.), px(800.)), cx);
         let window = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(gpui_kit::size(px(760.), px(520.))),
+            window_min_size: Some(size(px(760.), px(520.))),
             focus: !options.offscreen,
+            show: !options.offscreen,
             ..TitleBar::window_options()
         };
         gpui_kit::open_window(window, cx, move |window, cx| {
             window.set_window_title("VeSTA");
             attention::watch(&hub, window, cx);
+            if options.offscreen {
+                native::show_far_away(window);
+            }
             cx.new(|cx| shell::Shell::new(window, cx))
         })
         .detach_and_log_err(cx);

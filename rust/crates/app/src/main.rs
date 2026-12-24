@@ -35,6 +35,9 @@ fn main() -> Result<()> {
 
 /// Sem console, um erro ao abrir só aparece numa caixa.
 fn show(error: &anyhow::Error) {
+    if std::env::var_os(OFFSCREEN).is_some() {
+        return;
+    }
     let text = HSTRING::from(format!("O VeSTA não conseguiu abrir.\n\n{error:#}"));
     // SAFETY: os textos vivem até a pessoa fechar a caixa.
     unsafe { MessageBoxW(None, &text, w!("VeSTA"), MB_OK | MB_ICONERROR) };

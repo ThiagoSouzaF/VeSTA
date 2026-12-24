@@ -4,19 +4,14 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::*;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use vesta_contract::{
     Event,
     chat::{FollowingChats, PermissionStatus},
     event::Domain,
 };
 use vesta_hub::Hub;
-use windows::Win32::{
-    Foundation::HWND,
-    UI::WindowsAndMessaging::{FLASHW_TIMERNOFG, FLASHW_TRAY, FLASHWINFO, FlashWindowEx},
-};
 
-use crate::{bridge, kit::confirm};
+use crate::{bridge, kit::confirm, native};
 
 pub fn watch(hub: &Hub, window: &mut Window, cx: &mut App) {
     let following = Rc::new(Cell::new(0));
@@ -32,7 +27,7 @@ pub fn watch(hub: &Hub, window: &mut Window, cx: &mut App) {
                         None => return,
                         Some(Event::Changed(Domain::Following)) => break,
                         Some(Event::Permission(p)) if p.status == PermissionStatus::Pending => {
-                            let _ = cx.update(|window, _| flash(window));
+                            let _ = cx.update(|window, _| native::flash(window));
                         }
                         Some(_) => {}
                     }
@@ -57,21 +52,4 @@ fn warning(count: usize) -> String {
         "{count} {chats} acompanhando processos em segundo plano. Ao fechar o VeSTA o acompanhamento termina: os \
          processos continuam rodando, mas ninguém avisará quando acabarem."
     )
-}
-
-/// Pisca na barra de tarefas até a pessoa voltar para a janela.
-fn flash(window: &Window) {
-    if window.is_window_active() {
-        return;
-    }
-    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
-    let RawWindowHandle::Win32(handle) = handle.as_raw() else { return };
-    let info = FLASHWINFO {
-        cbSize: size_of::<FLASHWINFO>() as u32,
-        hwnd: HWND(handle.hwnd.get() as *mut _),
-        dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG,
-        ..Default::default()
-    };
-    // SAFETY: `info` vive durante a chamada, e a janela é a deste app.
-    let _ = unsafe { FlashWindowEx(&info) };
 }

@@ -13,9 +13,11 @@ use crate::{
     bridge::{ask, listen, tell},
     kit::{button, segmented},
     update,
+    zoom::{self, Zoom},
 };
 
-const SCALES: [(i32, &str); 5] = [(8, "80%"), (10, "100%"), (12, "120%"), (14, "140%"), (16, "160%")];
+const SCALES: [(i32, &str); 6] =
+    [(8, "80%"), (9, "90%"), (10, "100%"), (12, "120%"), (14, "140%"), (16, "160%")];
 const MINUTES: [(u32, &str); 5] = [(30, "30 min"), (60, "1 h"), (120, "2 h"), (240, "4 h"), (720, "12 h")];
 const CHATS: [(u32, &str); 5] = [(1, "1"), (2, "2"), (3, "3"), (5, "5"), (10, "10")];
 
@@ -52,6 +54,7 @@ impl General {
                 this.load(cx);
             }
         });
+        cx.observe_global::<Zoom>(|_, cx| cx.notify()).detach();
         let mut this = Self { settings: None };
         this.load(cx);
         this
@@ -97,8 +100,20 @@ impl Render for General {
             ))
             .child(row(
                 "Tamanho do texto",
-                "Vale para o app inteiro.",
+                "Vale para o app inteiro, junto com o das conversas.",
                 segmented("scale", &SCALES, scale, cx, saves(s, |s, n| s.font_scale = n as f32 / 10.)),
+                cx,
+            ))
+            .child(row(
+                "Texto das conversas",
+                "Também com Ctrl + e Ctrl −, ou Ctrl com a roda do mouse.",
+                zoom::control(cx),
+                cx,
+            ))
+            .child(row(
+                "Chuva de caracteres",
+                "Caracteres descem devagar atrás das telas.",
+                toggle("rain", s.rains(), saves(s, |s, on| s.set_rain(on))),
                 cx,
             ))
             .child(row(
